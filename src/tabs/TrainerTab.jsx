@@ -3411,6 +3411,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     // Badge de provenance (§2/§28) : dire d'où vient la solution — solveur (exact)
     // ou heuristique (template). Honnêteté : ne jamais présenter une heuristique
     // comme un résultat GTO calculé.
+    const verdict=spotVerdict(spot,answered)||{};
     const cfrExp=spot.strategyProvenance==="cfr-experimental";
     /* ⚖️ Adaptive Sizing : provenance PROPRE (§18). La confondre avec « Solveur »
        priverait l'utilisateur de l'information qui compte ici — quel NIVEAU de
@@ -3434,22 +3435,22 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       </span>
     ):null;
     return(
-      <div className="hero-feedback-strip">
-        <span className={`hf-main ${cls}`}>{heroFeedback.heroAction} {main}</span>
+      <div className={`hero-feedback-strip${showSol?" hf-une-ligne":""}`}>
+        {/* Solution visible : UNE ligne, un seul verdict (celui de spotVerdict,
+            commun à tous les rendus). Les fréquences et les EV sont juste
+            dessous, action par action : les répéter ici coupait la grille. */}
+        {showSol
+          ?<span className={`gto-quality ${verdict.cls||""}`} style={{fontSize:10,padding:"2px 8px"}}>{verdict.label}</span>
+          :<span className={`hf-main ${cls}`}>{heroFeedback.heroAction} {main}</span>}
         {provBadge}
         {showSol?(
           <>
-            <span>EV {heroFeedback.evDiff>=0?"+":""}{fmtNum(heroFeedback.evDiff,2)}bb</span>
-            <span>Meilleure action: <strong>{heroFeedback.bestAction}</strong></span>
-            {/* La fréquence de RÉFÉRENCE, nommée selon sa provenance réelle :
-                97 % des solutions sont des heuristiques de template, les
-                appeler « GTO » les surévalue. */}
-            <span>{spot.strategySource==="solver"?"GTO":"Réf."} {heroFeedback.gtoFrequency}%</span>
+            {!verdict.isBest&&verdict.evDiff<0&&<span className="hf-perte" title={`Meilleure action : ${heroFeedback.bestAction}`}>EV {fmtNum(verdict.evDiff||0,2)}bb</span>}
             {/* L'ajustement exploitant est un ENCART SÉPARÉ, sans fréquence
                 fabriquée : il dit ce qu'il observe et pourquoi. */}
             {heroFeedback.exploitAdjustment?.applies&&(
               <span title={heroFeedback.exploitAdjustment.justifications.map(j=>`${j.signal} ${j.valeur} (réf. ${j.reference}) → ${j.effet}`).join(" · ")}
-                style={{color:"#FF8A3D"}}>
+                className="hf-exploit" style={{color:"#FF8A3D"}}>
                 ≈ {EXPLOIT_PANEL_LABEL} : {heroFeedback.exploitAdjustment.headline}
               </span>
             )}
@@ -5521,7 +5522,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
          On borne donc la région entière : elle défile en interne au lieu de
          manger la table, et la géométrie du feutre devient indépendante de ce
          qui se passe dessous. ══════════════════════════════════════════════ */}
-      <div className="mt-under">
+      <div className={`mt-under${phase==="done"&&showSol&&!isMobile&&!playingFull?" mt-resultat":""}`}>
 
       {/* ── TOAST ── */}
       {showToast&&<div className="error-toast"><span className="error-toast-icon">⚠</span>{showToast}</div>}
@@ -5541,8 +5542,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
           l'action courante du Villain est alors portée par la table elle-même
           (jetons + badge) et par le bandeau d'actions Full Hand. */}
       {vact&&phase!=="hero"&&phase!=="villain_thinking"&&!playingFull&&(
-        <div className="vil-decision-banner" style={{padding:"5px 8px",background:"rgba(155,92,255,.05)",borderTop:"1px solid rgba(155,92,255,.18)",display:"flex",flexDirection:"column",gap:3,flexShrink:0}}>
-          <div style={{display:"flex",alignItems:"center",gap:6}}>
+        <div className="vil-decision-banner" style={{padding:"5px 8px",background:"rgba(155,92,255,.05)",borderTop:"1px solid rgba(155,92,255,.18)",display:"flex",alignItems:"center",gap:8,minWidth:0,flexShrink:0}}>
+          <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0,whiteSpace:"nowrap"}}>
             <span style={{fontSize:8,color:"#c090ff",fontFamily:T.stats,fontWeight:700}}>{spot.vpos}</span>
             <span style={{padding:"2px 7px",borderRadius:6,fontSize:9,fontWeight:700,fontFamily:T.stats,background:`${vact.color}18`,color:vact.color,border:`1px solid ${vact.color}33`}}>{vact.label}</span>
             {vact.amount&&<span style={{fontSize:8.5,color:T.text3,fontFamily:T.stats}}>→ Pot {fmt(currentPotBb)}</span>}
@@ -5552,13 +5553,13 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
               style={{fontSize:7.5,color:T.text4,fontFamily:T.stats,fontWeight:700}}>≈ simulation</span>
           </div>
           {vact.action==="FOLD"&&(
-            <span style={{fontSize:7.5,color:"#FFC247",fontFamily:T.stats,fontStyle:"italic",paddingLeft:2}}>
-              ⚡ Spot termine - vous remportez {fmt(currentPotBb)}
+            <span className="vil-fin" title={`Spot terminé, vous remportez ${fmt(currentPotBb)}`} style={{color:"#FFC247"}}>
+              ⚡ Gagné {fmt(currentPotBb)}
             </span>
           )}
           {vact.action==="ALLIN"&&(
-            <span style={{fontSize:7.5,color:"#FF4560",fontFamily:T.stats,fontStyle:"italic",paddingLeft:2}}>
-              ⚡ All-in — stacks à tapis, pas de décision suivante
+            <span className="vil-fin" title="Stacks à tapis, pas de décision suivante" style={{color:"#FF4560"}}>
+              ⚡ Tapis, coup terminé
             </span>
           )}
         </div>
@@ -5606,9 +5607,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       {answered!==null&&!playingFull&&renderHeroFeedback()}
 
       {phase==="done"&&answered!==null&&!playingFull&&(()=>{
-        const bestEv=spot.ev[spot.acts[spot.ok]?.id]||0;
-        const myEv=spot.ev[spot.acts[answered]?.id]||0;
-        const evDiff=myEv-bestEv;
         const isBest=answered===spot.ok;
         /* §2 — libellé et classe viennent de spotVerdict : une seule définition des
 
@@ -5646,40 +5644,27 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         /* ── Solution VISIBLE : grille EV complète ── */
         return(
         <>
-          {/* Header verdict */}
-          <div style={{padding:"5px 8px",display:"flex",alignItems:"center",gap:8,background:"linear-gradient(90deg,#071B44,#040B1F)",borderTop:"1px solid #152D6E",flexShrink:0,flexWrap:"wrap"}}>
-            <span className={`gto-quality ${qualityCls}`} style={{fontSize:10,padding:"3px 9px"}}>{qualityLabel}</span>
-            {!isBest&&<span style={{fontSize:9,color:T.text3,fontFamily:T.stats}}>EV loss : <span style={{color:T.red,fontWeight:700}}>{fmtNum(evDiff,2)}bb</span></span>}
-            {isBest&&<span style={{fontSize:9,color:T.green,fontFamily:T.stats}}>Fréquence GTO : <span style={{color:T.green,fontWeight:700}}>{spot.freq[spot.acts[answered]?.id]||0}%</span></span>}
-          </div>
-          {/* Grille EV */}
-          <div className={`evgrid ${spot.acts.length>=3?"evg3":"evg2"}`}>
+          {/* Le verdict est dans la bande du dessus ; ici, une case par action. */}
+          <div className={`res-grille${spot.acts.length>3?" res-serre":""}`}>
             {spot.acts.map((a,i)=>{
               const freq=spot.freq[a.id]||0,ev=spot.ev[a.id]||0;
               const isc=i===spot.ok,isa=i===answered;
-              const cls=isc?"ev-ok":freq>=20?"ev-warn":"ev-bad";
+              const col=isc?T.green:isa?T.red:T.text2;
+              const evTxt=`${ev>=0?"+":""}${ev.toFixed(2)}`;
               return(
-                <div key={i} className={`evcell ${cls}`} style={{outline:isa?`2px solid ${isc?T.green:T.red}`:"none",padding:numTables>=3?"5px":"7px",borderRadius:9}}>
-                  <div className="evrow">
-                    <span style={{fontSize:9,color:isc?T.green:isa?T.red:T.text3,fontWeight:700}}>{isc?"✓ ":isa?"⚠ ":"  "}</span>
-                    <span className="evlbl" style={{color:isc?T.green:isa?T.red:T.text2,fontSize:numTables>=3?8:9.5,fontWeight:700}}>{a.l}</span>
-                    <span className="evfreq" style={{color:isc?T.green:freq>15?T.amber:T.text4,fontSize:numTables>=3?8:9,fontFamily:T.mono}}>{freq}%</span>
-                  </div>
-                  <div style={{fontFamily:T.mono,fontSize:8,color:isc?T.green:isa?T.red:T.text3,textAlign:"right",marginBottom:3}}>{ev>=0?"+":""}{ev.toFixed(2)} EV</div>
-                  <div className="evbar" style={{height:5}}><div className="evbarfill" style={{width:freq+"%",background:isc?T.green:isa?"rgba(255,69,96,.6)":freq>=20?T.amber:"rgba(26,58,128,.5)"}}/></div>
+                <div key={i} className={`res-case${isc?" res-ok":""}${isa?" res-jouee":""}`} style={{"--c":isc?T.green:T.red}} title={`${a.l} · ${freq}% · EV ${evTxt}`}>
+                  <span className="res-nom" style={{color:col}}>{isc?"✓ ":isa?"✗ ":""}{a.l}</span>
+                  <span className="res-val"><b style={{color:isc?T.green:freq>15?T.amber:T.text3}}>{freq}%</b><span style={{color:isc?T.green:isa?T.red:T.text3}}>{spot.acts.length<=3?"EV ":""}{evTxt}</span></span>
+                  <span className="res-barre"><i style={{width:freq+"%",background:isc?T.green:isa?"rgba(255,69,96,.6)":freq>=20?T.amber:"rgba(90,120,180,.55)"}}/></span>
                 </div>
               );
             })}
           </div>
-          {/* Barre fréquence */}
-          <div className="freqbar" style={{margin:"0 8px 4px",height:6,borderRadius:3}}>
-            {spot.acts.map((a,i)=>{const freq=spot.freq[a.id]||0;const cols=[T.red,T.green,T.blue,T.amber,T.purple];return freq>0?<div key={i} className="freqseg" style={{flex:freq,background:cols[i],opacity:.8}}/>:null;})}
-          </div>
           {/* Solution détaillée (toujours visible dans ce bloc car showSol=true) */}
           <div className={`solbox ${answered===spot.ok?"sol-ok":"sol-ko"}`} style={{margin:"0 8px 6px"}}>
             <div className="solhdr">
-              <span style={{fontSize:12}}>{answered===spot.ok?"✅":"❌"}</span>
-              <span style={{color:answered===spot.ok?T.green:T.red,fontSize:10.5,fontWeight:700}}>{answered===spot.ok?"Correct !":"Incorrect — voir GTO ci-dessus"}</span>
+              <span style={{fontSize:12}}>{answered===spot.ok?"✅":"🎯"}</span>
+              <span style={{color:T.green,fontSize:10.5,fontWeight:700}}>{answered===spot.ok?"Correct !":`Meilleur choix : ${spot.best}`}</span>
             </div>
             <div className="solbody" style={{fontSize:10}}>{spot.expl}</div>
           </div>

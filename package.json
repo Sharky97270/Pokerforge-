@@ -26,6 +26,7 @@
     "bench:solver": "node src/solver/core/benchmark.mjs",
     "audit:bets": "node scripts/replayer-bet-audit.mjs",
     "audit:cine": "node scripts/replayer-cine-audit.mjs",
+    "audit:result": "node scripts/trainer-result-audit.mjs",
     "audit:table": "node scripts/trainer-table-audit.mjs",
     "audit:layout": "node scripts/trainer-layout-shift-audit.mjs",
     "audit:lisibilite": "node scripts/trainer-lisibilite-audit.mjs",

@@ -394,3 +394,58 @@
    coupait le texte du bouton. */
 @media (max-width:1500px){.pf27 .grid3 .gto-btn-sizing,.pf27 .grid4 .gto-btn-sizing{display:none!important;}}
 .pf27 .tb-pot small{font-size:max(8px,.55em)!important;}
+
+/* ── Résultat sous la table (2T à 4T) ─────────────────────────────────────
+   La région a une hauteur FIXE (118 px en 3T/4T, 150 px en 2T) pour que la
+   table ne bouge jamais : réaction du vilain, verdict et cases doivent y tenir
+   ensemble. La suite (explication, ranges) défile, et un fondu l'annonce. */
+.pf27 .hf-une-ligne{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;padding:3px 8px;flex-shrink:0;}
+.pf27 .hf-une-ligne>*{flex:none;}
+.pf27 .hf-perte{color:var(--pf27-bet);font-weight:700;font-family:var(--pf27-mono);}
+.pf27 .hf-une-ligne .hf-exploit{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.pf27 .vil-fin{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;font-weight:600;}
+/* Sans ceci la colonne flex écrase l'explication et la range en deux traits. */
+.pf27 .mt-under.mt-resultat>*{flex-shrink:0;}
+.pf27 .res-grille{display:flex;gap:4px;padding:3px 6px;flex-shrink:0;}
+/* À quatre actions et plus, « Fold » cède sa place aux noms longs. */
+.pf27 .res-serre .res-case{flex:1 1 auto;}
+.pf27 .res-case{
+  flex:1 1 0;display:flex;flex-direction:column;gap:3px;min-width:0;padding:3px 5px 4px;box-sizing:border-box;
+  background:var(--pf27-s2);border:1px solid var(--pf27-line-2);border-radius:8px;
+}
+.pf27 .res-case.res-ok{border-color:rgba(54,194,122,.55);}
+.pf27 .res-case.res-jouee{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);}
+.pf27 .res-nom{font:700 10px/1.15 'Space Grotesk',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pf27 .res-val{display:flex;justify-content:space-between;gap:4px;font:600 9px/1 var(--pf27-mono);white-space:nowrap;}
+.pf27 .res-barre{display:block;height:4px;border-radius:2px;background:var(--pf27-s3);overflow:hidden;}
+.pf27 .res-barre i{display:block;height:100%;border-radius:2px;}
+.pf27 .mt-under.mt-resultat{
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 12px),transparent);mask-image:linear-gradient(#000 calc(100% - 12px),transparent);
+}
+.pf27 .mt-under.mt-resultat::after{content:"";flex:0 0 12px;}
+.pf27 .grid4 .mt-under,.pf27 .grid3 .mt-under{container:sous-table/inline-size;}
+@container sous-table (max-width:320px){
+  .pf27 .res-nom{font-size:9px;letter-spacing:-.02em;}.pf27 .res-val{font-size:8.5px;}.pf27 .res-case{padding-inline:4px;}
+  /* Un nom long (« 5-bet Jam 100bb ») passe sur deux lignes ; le bandeau du
+     vilain rend la hauteur. */
+  .pf27 .res-nom{white-space:normal;line-height:1.05;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
+  .pf27 .vil-decision-banner{padding-block:3px!important;}
+  .pf27 .res-serre .res-val>span{display:none;}
+}
+/* Panneau latéral ouvert en 1366 : ~200 px. La stratégie complète est alors
+   dans le panneau ; la case garde le nom et la fréquence, l'EV passe en infobulle. */
+@container sous-table (max-width:240px){
+  .pf27 .res-grille{gap:3px;padding-inline:4px;}
+  .pf27 .res-case{padding-inline:3px;}
+  .pf27 .res-val>span{display:none;}
+  .pf27 .res-nom{font-size:8px;letter-spacing:-.03em;}
+  .pf27 .hf-une-ligne{gap:4px;padding-inline:5px;}
+  .pf27 .hf-une-ligne>span{font-size:8px!important;padding-inline:4px!important;letter-spacing:0!important;}
+  .pf27 .vil-decision-banner{padding-inline:4px!important;gap:3px!important;}
+  .pf27 .vil-decision-banner>div{gap:3px!important;}
+  .pf27 .vil-fin{font-size:8px;letter-spacing:-.03em;}
+}
+/* L'en-tête garde une seule ligne : à deux, il prenait 10 px à la table au
+   moment du verdict et tout le feutre se décalait. */
+.pf27 .mt-slot .pf-tw-head{flex-wrap:nowrap;white-space:nowrap;}
+.pf27 .mt-slot .pf-tw-head .tlact{white-space:nowrap;flex:none;}
