@@ -395,10 +395,11 @@ function rfiSpot(template, request, random, hero = "BTN", villain = "BB") {
   const stack = Number(base.stack);
   const push = stack <= 25 || template.id.includes("shove") || template.id.includes("push");
   const openSize = hero === "SB" ? 3 : 2.5;
+  const largeSize = hero === "SB" ? 4 : 3;   // toujours au-dessus de l'ouverture standard
   const ok = push ? (s >= 2 ? 1 : 0) : (s >= 2 ? 1 : 0);
   const acts = push
     ? [{ id: "FOLD", l: "Fold", s: "0bb" }, { id: "ALLIN", l: `Push ${stack}bb`, s: "All-in" }]
-    : [{ id: "FOLD", l: "Fold", s: "0bb" }, { id: "RAISE", l: `Open ${openSize}bb`, s: fmtBb(openSize) }, { id: "BET75", l: "Open 3bb", s: "3bb" }];
+    : [{ id: "FOLD", l: "Fold", s: "0bb" }, { id: "RAISE", l: `Open ${openSize}bb`, s: fmtBb(openSize) }, { id: "BET75", l: `Open ${largeSize}bb`, s: fmtBb(largeSize) }];
   const spot = {
     id: `ai_${template.id}_${Math.floor(random() * 1e9)}`,
     templateId: template.id,
@@ -703,6 +704,7 @@ function spotMatchesFilters(spot, filters = {}, opts = {}) {
   if (opts.onlyPreflop && !/^pre/i.test(spot.street || "")) return false;
   if (opts.preferFlop && !spotCanReachPostflop(spot)) return false;
   if (opts.onlyStreet && String(spot.street || "").toLowerCase() !== String(opts.onlyStreet).toLowerCase()) return false;
+  if (filters.street && filters.street !== "Tous" && String(spot.street || "").toLowerCase() !== String(filters.street).toLowerCase()) return false;
   if (filters.cat && filters.cat !== "Tous" && spot.cat !== filters.cat) return false;
   if (filters.fmt && filters.fmt !== "Tous" && spot.fmt !== filters.fmt) return false;
   if (filters.hp && filters.hp !== "Tous" && spot.hpos !== filters.hp) return false;
@@ -812,6 +814,7 @@ function selectTemplates(filters = {}, opts = {}) {
   return SPOT_TEMPLATES.filter((template) => {
     if (opts.onlyPreflop && template.street !== "Preflop") return false;
     if (opts.onlyStreet && template.street.toLowerCase() !== String(opts.onlyStreet).toLowerCase()) return false;
+    if (filters.street && filters.street !== "Tous" && template.street.toLowerCase() !== String(filters.street).toLowerCase()) return false;
     if (filters.cat && filters.cat !== "Tous" && template.category !== filters.cat) return false;
     if (typeCats && !typeCats.has(template.category)) return false;
     if (filters.diffLvl && Number(filters.diffLvl) > 0 && template.difficulty > Number(filters.diffLvl)) return false;
@@ -975,6 +978,7 @@ export function buildTrainerIntegrationQueue({
   const leakProfile = buildLeakProfile(history);
   const desired = count === 999 ? 180 : Math.max(1, Number(count) || 20);
   const opts = { spotTypeMap, onlyPreflop, preferFlop, onlyStreet };
+  const demande = (p) => (p && p !== "Tous" ? p : undefined);
   const requestBase = {
     filters,
     mode,
@@ -986,6 +990,8 @@ export function buildTrainerIntegrationQueue({
     onlyPreflop,
     onlyStreet,
     objective: filters.objective,
+    heroPosition: demande(filters.hp),
+    villainPosition: filters.vp !== filters.hp ? demande(filters.vp) : undefined,
   };
   const generated = [];
   let tries = 0;
@@ -1000,8 +1006,9 @@ export function buildTrainerIntegrationQueue({
     });
     const spot = generateFromTemplate(template, requestBase, random);
     if (filters.stackEff && /^\d+$/.test(String(filters.stackEff))) spot.stack = `${filters.stackEff}bb`;
-    if (filters.hp && filters.hp !== "Tous") spot.hpos = filters.hp;
-    if (filters.vp && filters.vp !== "Tous" && filters.vp !== spot.hpos) spot.vpos = filters.vp;
+    /* Les positions demandées entrent dans la FABRIQUE (requestBase) : les écrire
+       après coup laissait la ligne, le pot et le prix d'un autre duel. Un duel que
+       le gabarit ne peut pas jouer est écarté juste dessous. */
     if (!spotMatchesFilters(spot, filters, opts)) continue;
     const validation = validateCandidate(spot, validateSpot);
     if (!validation.ok) continue;

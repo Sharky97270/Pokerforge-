@@ -228,7 +228,7 @@ export const SPOTS=[
    hand:[{r:"9",s:"♠"},{r:"8",s:"♠"}],board:[],pot:6,toCall:3.5,
    desc:"PKO BB 18bb - 98s - CO Maniac avec prime",
    acts:[{id:"FOLD",l:"Fold",s:"Standard"},{id:"CALL",l:"Call",s:"3.5bb"},{id:"ALLIN",l:"Reshove 18bb",s:"PKO value"}],
-   ok:2,best:"Reshove 18bb",freq:{FOLD:20,CALL:25,RAISE:55},ev:{FOLD:0,CALL:.8,RAISE:1.6},
+   ok:2,best:"Reshove 18bb",freq:{FOLD:20,CALL:25,ALLIN:55},ev:{FOLD:0,CALL:.8,ALLIN:1.6},
    expl:"98s BB 18bb face Maniac avec bounty : reshove optimal. La prime + la range large du Maniac rentabilise le reshove.",
    detail:[{i:"🏆",t:"<strong>Reshove pour la prime</strong> : equity 98s vs Maniac ~40%."},{i:"🎯",t:"<strong>Maniac call range</strong> : très large — souvent 2+ overcards."},{i:"💡",t:"<strong>Sans bounty</strong> : call/fold borderline. Avec bounty : reshove clair."}],
    leaks:["Fold 98s avec bounty vs Maniac = ignorer overlay"],diff:3},

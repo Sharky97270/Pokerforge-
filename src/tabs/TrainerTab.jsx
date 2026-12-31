@@ -27,6 +27,7 @@ import { preflopPot, carriedLineForPostflopSpot } from "../potAccounting.js";
 import { attachPreflopLine, buildPreflopLine, paintedPreflopAmounts, paintedPreflopTotal, blindOf as preflopBlindOf } from "../preflopLine.js";
 import { createFullHand, applyAction as fhApplyAction, playVillain as fhPlayVillain, amountToCall as fhAmountToCall, defaultVillainPolicy, raiseBounds as fhRaiseBounds, stackOf as fhStackOf, legalActions as fhLegalActions } from "../fullHandEngine.js";
 import { generateSimilarSpots, buildSimilarSession } from "../spotSimilarityEngine.js";
+import { mergeIdenticalActions } from "../trainerSpotActions.js";
 import { applySolverStrategy } from "../trainerStrategyProvider.js";
 import { recordSolutionDiag, recordPauseDiag } from "../trainerDiagnostics.js";
 import { PAUSE_AFTER, PAUSE_AFTER_OPTIONS, PAUSE_AFTER_DEFAULT, PAUSE_AFTER_HELP, normalizePauseAfter,
@@ -1381,7 +1382,7 @@ function generateDynamicSpots(count=50,f={}){
       return{id:`dyn_${_id++}`,cat:"RFI",street:"Preflop",fmt,hpos,vpos,vtype,stack,
         hand,board:[],pot:1.5,toCall:0,
         desc:`${hpos} - ${hand[0].r}${hand[0].s}${hand[1].r}${hand[1].s} - Open ou fold ?`,
-        acts:[{id:"FOLD",l:"Fold",s:"0bb"},{id:"BET33",l:`Open ${sz}`,s:"Standard"},{id:"BET75",l:"Open 3bb",s:"Large"}],
+        acts:[{id:"FOLD",l:"Fold",s:"0bb"},{id:"BET33",l:`Open ${sz}`,s:"Standard"},{id:"BET75",l:hpos==="SB"?"Open 4bb":"Open 3bb",s:"Large"}],
         ok,best:ok===0?"Fold":`Open ${sz}`,
         freq:ok===0?{FOLD:80,BET33:15,BET75:5}:{FOLD:5,BET33:75,BET75:20},
         ev:ok===0?{FOLD:0,BET33:-.2,BET75:-.3}:{FOLD:0,BET33:+(0.4+v*.08).toFixed(2),BET75:+(0.35+v*.06).toFixed(2)},
@@ -1845,7 +1846,8 @@ function buildQ(f,mode,opts={}){
   // positions (l'AI queue peut en produire hors-format), puis stamper nplayers → le rendu
   // hero-centric affiche le bon nombre de sièges et le héros est toujours présent.
   const fitsSize=s=>{if(!s)return false;if(!f.nplayers||!POSITIONS_BY_SIZE[f.nplayers])return true;const p=POSITIONS_BY_SIZE[f.nplayers];return p.includes(s.hpos)&&(!s.vpos||p.includes(s.vpos));};
-  const stampNplayers=arr=>{if(f.nplayers)arr.forEach(s=>{if(s){s.nplayers=f.nplayers;s.fmt=coherentTableFormat(s.fmt,f.nplayers);}});return arr;};
+  const stampNplayers=arr=>{if(f.nplayers)arr.forEach(s=>{if(s){s.nplayers=f.nplayers;s.fmt=coherentTableFormat(s.fmt,f.nplayers);}});
+    return arr.map(s=>s?mergeIdenticalActions(s,buildSpotContext(s),(s.nplayers&&POSITIONS_BY_SIZE[s.nplayers])||TRAINER_POS_ORDER):s);};
   const fitAi=aiQueue.filter(fitsSize);
   if(fitAi.length)return stampNplayers(fitAi.slice(0,lim));
   const fitPool=pool.filter(fitsSize);
@@ -2210,7 +2212,7 @@ function PushFoldFeedbackCard({spot,compact=false}){
    - validateTrainerSpot : agrège tout + renvoie le contexte calculé.
 ═══════════════════════════════════════════════════════════════════════ */
 const TRAINER_POS_ORDER=["UTG","HJ","CO","BTN","SB","BB"];        // ordre d'action préflop
-const TRAINER_POSTFLOP_ORDER=["SB","BB","UTG","HJ","CO","BTN"];   // ordre d'action postflop (IP = dernier)
+const TRAINER_POSTFLOP_ORDER=["SB","BB","UTG","UTG+1","MP","LJ","HJ","CO","BTN"];   // ordre d'action postflop (IP = dernier)
 const TRAINER_BLINDS={SB:0.5,BB:1};
 function parseStackBb(s){const n=parseFloat(s);return Number.isFinite(n)&&n>0?n:100;}
 function blindOf(pos){return TRAINER_BLINDS[pos]||0;}
@@ -2339,7 +2341,10 @@ function buildSpotContext(spot){
     A.push({position:vpos,actionType:"BET",amountBb:roundBb(toCall),potAfterAction:roundBb(spot.pot||0),street});
     return{preActions:A,facing:{kind:isFlop?"cbet":"bet",label:isFlop?"C-Bet":"Bet",amount:roundBb(toCall),position:vpos},heroCommitted:0};
   }
-  A.push({position:vpos,actionType:"CHECK",amountBb:0,potAfterAction:roundBb(spot.pot||0),street});
+  /* Le vilain n'a pu checker que s'il parle AVANT Hero : hors de position, Hero
+     ouvre la street et personne n'a encore agi. */
+  if(TRAINER_POSTFLOP_ORDER.indexOf(vpos)<TRAINER_POSTFLOP_ORDER.indexOf(hpos))
+    A.push({position:vpos,actionType:"CHECK",amountBb:0,potAfterAction:roundBb(spot.pot||0),street});
   return{preActions:A,facing:null,heroCommitted:0};
 }
 
@@ -5047,7 +5052,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
             <div style={{padding:"2px 9px",borderRadius:20,background:"rgba(255,194,71,.1)",border:"1px solid rgba(255,194,71,.3)",fontFamily:"'Space Grotesk',sans-serif",fontSize:az.chip,fontWeight:800,color:T.gold}}>🎮 {spot.hpos} vs {spot.vpos}</div>
             {spotCtx.facing
               ?<span style={{fontSize:az.htxt,fontFamily:T.stats,color:"#c090ff",fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Face à {spotCtx.facing.label} {fmt(spotCtx.facing.amount)}{spot.toCall>0&&<span style={{color:T.amber}}> · à payer {fmt(spot.toCall)}</span>}</span>
-              :<span style={{fontSize:az.htxt,fontFamily:T.stats,color:T.green,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{/^pre/i.test(spot.street||"")?"Premier à parler — ouvre ou fold":`${spot.vpos} check — à toi`}</span>}
+              :<span style={{fontSize:az.htxt,fontFamily:T.stats,color:T.green,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{/^pre/i.test(spot.street||"")?"Premier à parler — ouvre ou fold":spotCtx.preActions.some(a=>a.position===spot.vpos&&a.actionType==="CHECK"&&a.street===spot.street)?`${spot.vpos} check — à toi`:"Premier à parler"}</span>}
           </div>
           <div style={{display:multi?"grid":"flex",...(multi?{gridTemplateColumns:az.grid}:{}),gap:az.bgap,marginBottom:az.bmb}}>
             {spot.acts.map((a,i)=>{
