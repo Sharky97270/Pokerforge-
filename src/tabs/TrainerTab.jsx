@@ -60,6 +60,7 @@ import { solvePreflopPushFold } from "../solver/api.js";
 import { potDistributionSupport } from "../potDistribution.js";
 import { dealVillainHand, villainHandStrength, handTilt, neutralStrength } from "../trainerVillainHand.js";
 import { resolveExtraCallers, SQUEEZE_RANGE_PCT, OPEN_RANGE_PCT, EXTRA_CALLER_LIMITS } from "../trainerExtraCallers.js";
+import PF27_CSS from "../trainer2027/trainer-2027.css?raw";
 import { TrainerReviewPanel, appendPlayedSpot, loadPlayedSpots, buildTrainerReview } from "./PracticedHands.jsx";
 
 const SEAT_DEFAULT_STATS={
@@ -6642,7 +6643,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
           })()}
 
           {/* ── FEUTRE OVALE PREMIUM ── */}
-          <div className="felt-oval" style={trainerFeltStyle(1,{phase,errorFlash,geometry:trainingLayout.tableGeometry})}>
+          <div className={`felt-oval${errorFlash?" pf27-err":phase==="hero"?" pf27-turn":""}`} style={trainerFeltStyle(1,{phase,errorFlash,geometry:trainingLayout.tableGeometry})}>
             {/* Rail intérieur — double ring premium */}
             <div style={feltRailStyle(1,"outer",trainingLayout.tableGeometry)}/>
             <div style={feltRailStyle(1,"inner",trainingLayout.tableGeometry)}/>
@@ -7144,7 +7145,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       }}>
 
         {/* FEUTRE OVALE PREMIUM — multi-table (bleu-nuit, cohérent avec le 1T figé) */}
-        <div className="felt-oval" style={{
+        <div className={`felt-oval${errorFlash?" pf27-err":phase==="hero"?" pf27-turn":""}`} style={{
           position:"absolute",top:`${trainingLayout.tableGeometry.top}%`,left:`${trainingLayout.tableGeometry.left}%`,right:`${trainingLayout.tableGeometry.right}%`,bottom:`${trainingLayout.tableGeometry.bottom}%`,
           background:"radial-gradient(ellipse at 50% 25%,rgba(26,62,115,.95) 0%,rgba(13,38,78,.99) 38%,rgba(6,20,46,.998) 70%,#030b1e 100%)",
           border:"1px solid rgba(255,214,121,.58)",
@@ -9382,7 +9383,9 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
 
 
   return(
-    <div style={{display:"flex",flex:1,overflow:"hidden",flexDirection:"column"}}>
+    <div className="pf27" style={{display:"flex",flex:1,overflow:"hidden",flexDirection:"column"}}>
+      {/* Trainer 2027 : couche visuelle unique, injectée APRÈS les feuilles de l'app. */}
+      <style>{PF27_CSS}</style>
       {/* Barre filtres mobile — visible uniquement HORS session (la Zone 1 prend le relais) */}
       {!sessionActive&&(
         <div className="mob-filter-bar">

@@ -8,14 +8,14 @@
  "rapport": [
   {
    "mode": "2T",
-   "releves": 32,
+   "releves": 25,
    "ecarts": [],
    "couverture": {
-    "action": 8,
+    "action": 4,
     "resultat": 7,
     "verdictDecision": 7,
     "solutionOuverte": 3,
-    "raccourciLot": 3
+    "raccourciLot": 5
    },
    "ref": [
     {

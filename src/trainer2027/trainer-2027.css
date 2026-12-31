@@ -1,0 +1,286 @@
+/* ══════════════════════════════════════════════════════════════════════
+   POKERFORGE TRAINER 2027 — couche visuelle unique (1T · 2T · 3T · 4T)
+
+   Esprit : outil d'étude (lecture d'abord), surfaces plates graphite, une
+   seule couleur d'identité — le cyan PokerForge — et un code couleur
+   d'actions stable : fold acier, check/call vert, bet/raise rouge par
+   intensité, all-in grenat.
+
+   RÈGLE DE CETTE COUCHE : elle ne touche QUE la peinture (couleurs, fonds,
+   bordures de même épaisseur, ombres, typographie de couleur). Aucune
+   taille, marge, position ni épaisseur de bordure n'est modifiée : la
+   géométrie de table (sièges, ancres de mise, couloir pot/board) reste
+   celle que prouvent les audits.
+
+   Portée : tout est préfixé .pf27 (racine du Trainer) et injecté APRÈS les
+   feuilles de l'application, d'où les !important face aux règles héritées
+   qui en portent déjà.
+   ══════════════════════════════════════════════════════════════════════ */
+
+.pf27{
+  --pf27-bg:#0A0D13;
+  --pf27-s1:#10141C;
+  --pf27-s2:#151A24;
+  --pf27-s3:#1B2130;
+  --pf27-line:#222938;
+  --pf27-line-2:#2C3446;
+  --pf27-tx:#E7EBF3;
+  --pf27-tx-2:#A1AABB;
+  --pf27-tx-3:#6A7387;
+  --pf27-accent:#34D8FF;
+  --pf27-accent-soft:rgba(52,216,255,.12);
+  --pf27-accent-line:rgba(52,216,255,.45);
+  --pf27-fold:#5E86C4;
+  --pf27-call:#36C27A;
+  --pf27-bet:#E2574C;
+  --pf27-raise:#C43A3A;
+  --pf27-allin:#8E2345;
+  --pf27-warn:#E8B04A;
+  --pf27-felt-1:#1A3437;
+  --pf27-felt-2:#132729;
+  --pf27-felt-3:#0E1D20;
+  --pf27-mono:'JetBrains Mono',ui-monospace,monospace;
+  background:var(--pf27-bg)!important;
+  color:var(--pf27-tx);
+}
+
+/* ── Fonds de page, bandeaux, tuiles ─────────────────────────────────── */
+.pf27 .trainer-scroll-area,
+.pf27 .tw,
+.pf27 .t1-left,
+.pf27 .t1-table-area,
+.pf27 .pf-mt-playrow{background:var(--pf27-bg)!important;}
+.pf27 .trainer-topstrip,
+.pf27 .mtr-top,
+.pf27 .pf-tw-head{
+  background:var(--pf27-s1)!important;
+  border-bottom-color:var(--pf27-line)!important;
+  box-shadow:none!important;
+}
+.pf27 .tw{border-color:var(--pf27-line)!important;box-shadow:none!important;}
+.pf27 .mt-slot{border-color:var(--pf27-line)!important;box-shadow:none!important;background:var(--pf27-bg)!important;}
+.pf27 .mt-slot.active,.pf27 .mt-slot.on{border-color:var(--pf27-accent-line)!important;}
+.pf27 .mt-under{background:var(--pf27-s1)!important;}
+
+/* ── Puces de contexte (HUD, streets, filtres en session) ────────────── */
+.pf27 .hud-chip,
+.pf27 .mtr-fmt,
+.pf27 .mtr-acc{
+  background:var(--pf27-s2)!important;
+  border-color:var(--pf27-line-2)!important;
+  color:var(--pf27-tx-2)!important;
+  box-shadow:none!important;
+}
+.pf27 .hud-chip.hud-pos{color:var(--pf27-accent)!important;border-color:var(--pf27-accent-line)!important;}
+.pf27 .mtr-street{color:var(--pf27-tx-3)!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important;}
+.pf27 .mtr-street.cur{color:var(--pf27-accent)!important;background:var(--pf27-accent-soft)!important;border-color:var(--pf27-accent-line)!important;}
+.pf27 .mtr-street.done{color:var(--pf27-tx-2)!important;}
+.pf27 .mtr-prog-track,.pf27 .mtr-timer-track,.pf27 .progt{background:var(--pf27-s3)!important;}
+.pf27 .mtr-prog-fill,.pf27 .progf{background:var(--pf27-accent)!important;box-shadow:none!important;}
+.pf27 .mtr-kbd-hints{color:var(--pf27-tx-3)!important;}
+.pf27 .mtr-kbd-hints kbd,.pf27 .mtr-kbd-hints .k{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-2)!important;box-shadow:none!important;}
+
+/* ── Feutre ──────────────────────────────────────────────────────────── */
+.pf27 .felt-oval,
+.pf27 .t1-left .felt-oval{
+  background:radial-gradient(ellipse at 50% 42%,var(--pf27-felt-1) 0%,var(--pf27-felt-2) 58%,var(--pf27-felt-3) 100%)!important;
+  border:1px solid #2B4447!important;
+  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-line-2),0 18px 42px rgba(0,0,0,.5)!important;
+  filter:none!important;
+}
+/* Tour du Hero : un liseré cyan, et rien d'autre. */
+.pf27 .felt-oval.pf27-turn,
+.pf27 .t1-left .felt-oval.pf27-turn{
+  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-accent-line),0 18px 42px rgba(0,0,0,.5)!important;
+}
+/* Erreur : le même liseré, en rouge. */
+.pf27 .felt-oval.pf27-err,
+.pf27 .t1-left .felt-oval.pf27-err{
+  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-bet),0 18px 42px rgba(0,0,0,.5)!important;
+}
+.pf27 .felt-oval::before{
+  background:radial-gradient(ellipse at 50% 20%,rgba(255,255,255,.05),transparent 46%)!important;
+  mix-blend-mode:normal!important;opacity:1!important;
+}
+.pf27 .felt-oval::after{border-color:rgba(255,255,255,.045)!important;box-shadow:none!important;}
+/* Rails intérieurs (div sans classe posés par feltRailStyle). */
+.pf27 .felt-oval>div:not([class]){
+  border-color:rgba(255,255,255,.05)!important;
+  background:none!important;
+  box-shadow:none!important;
+}
+
+/* ── Pot ─────────────────────────────────────────────────────────────── */
+.pf27 .pf-pot-readout{
+  background:rgba(7,11,16,.55)!important;
+  filter:none!important;
+}
+.pf27 .pf-pot-label{color:var(--pf27-tx-3)!important;text-shadow:none!important;}
+.pf27 .pf-pot-value{color:var(--pf27-tx)!important;text-shadow:none!important;font-family:var(--pf27-mono)!important;}
+
+/* ── Sièges ──────────────────────────────────────────────────────────── */
+.pf27 .pf-seat-nameplate,
+.pf27 .pf-mt-nameplate{
+  background:var(--pf27-s1)!important;
+  border-color:var(--pf27-line-2)!important;
+  box-shadow:0 6px 14px rgba(0,0,0,.45)!important;
+}
+.pf27 .seat-card-pos{color:var(--pf27-tx)!important;text-shadow:none!important;}
+.pf27 .seat-card-stack{color:var(--pf27-tx-2)!important;text-shadow:none!important;font-family:var(--pf27-mono)!important;}
+.pf27 .pf-seat-hero-chip{
+  color:#04161D!important;
+  background:var(--pf27-accent)!important;
+  border-color:var(--pf27-accent)!important;
+  box-shadow:none!important;
+}
+.pf27 .pf-avatar-premium{
+  background:var(--pf27-s2)!important;
+  border-color:var(--pf27-line-2)!important;
+  box-shadow:0 0 0 2px #0B0F15,0 8px 18px rgba(0,0,0,.55)!important;
+}
+.pf27 .pf-avatar-premium::before{opacity:0!important;}
+.pf27 .pf-avatar-premium::after{border-color:rgba(255,255,255,.06)!important;}
+.pf27 .pf-avatar-premium.hero{
+  border-color:var(--pf27-accent)!important;
+  box-shadow:0 0 0 2px #0B0F15,0 0 0 3px var(--pf27-accent-line),0 8px 18px rgba(0,0,0,.55)!important;
+}
+.pf27 .pf-avatar-premium[data-profile]{box-shadow:0 0 0 2px #0B0F15,0 8px 18px rgba(0,0,0,.55)!important;}
+.pf27 .pf-avatar-premium.hero[data-profile]{box-shadow:0 0 0 2px #0B0F15,0 0 0 3px var(--pf27-accent-line),0 8px 18px rgba(0,0,0,.55)!important;}
+.pf27 .pf-card-back{
+  background:#16304A!important;
+  border-color:rgba(255,255,255,.22)!important;
+  box-shadow:0 3px 8px rgba(0,0,0,.5)!important;
+}
+.pf27 .pf-fold-chip{color:var(--pf27-tx-3)!important;background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
+.pf27 .pf-multiway-chip{color:var(--pf27-call)!important;background:rgba(54,194,122,.1)!important;border-color:rgba(54,194,122,.4)!important;box-shadow:none!important;}
+.pf27 .hero-seat-badge{color:var(--pf27-accent)!important;background:var(--pf27-s1)!important;border-color:var(--pf27-accent-line)!important;box-shadow:none!important;}
+
+/* ── Badges de mise posés sur le feutre ──────────────────────────────── */
+.pf27 .pf-action-chip-badge,
+.pf27 .pf-chip-badge-v2{
+  background:rgba(9,13,19,.88)!important;
+  border-color:var(--pf27-line-2)!important;
+  box-shadow:0 3px 8px rgba(0,0,0,.45)!important;
+  color:var(--pf27-tx)!important;
+}
+.pf27 .pf-action-chip-copy strong{font-family:var(--pf27-mono)!important;color:var(--pf27-tx)!important;text-shadow:none!important;}
+
+/* ── Boutons d'action ────────────────────────────────────────────────────
+   Un seul langage pour .gto-btn (décision de spot) et .ab (coup complet) :
+   fond teinté plat, bordure à mi-teinte, libellé dans la couleur pleine. */
+.pf27 .gto-btn,
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) .gto-btn,
+.pf27 .ab{
+  --c:var(--pf27-tx-2);
+  background:color-mix(in srgb,var(--c) 13%,var(--pf27-s1))!important;
+  border-color:color-mix(in srgb,var(--c) 48%,transparent)!important;
+  box-shadow:none!important;
+  color:var(--c)!important;
+  filter:none!important;
+}
+.pf27 .gto-btn:hover:not(:disabled),
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) .gto-btn:hover:not(:disabled),
+.pf27 .ab:hover:not(:disabled){
+  background:color-mix(in srgb,var(--c) 24%,var(--pf27-s1))!important;
+  border-color:var(--c)!important;
+  box-shadow:none!important;
+}
+.pf27 .gto-btn .gto-btn-label,
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) .gto-btn .gto-btn-label{color:color-mix(in srgb,var(--c) 82%,#fff)!important;text-shadow:none!important;}
+.pf27 .gto-btn .gto-btn-sizing,
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) .gto-btn .gto-btn-sizing{
+  color:color-mix(in srgb,var(--c) 70%,#fff)!important;
+  background:color-mix(in srgb,var(--c) 16%,transparent)!important;
+  border-color:transparent!important;
+  font-family:var(--pf27-mono)!important;
+}
+.pf27 .gto-btn .gto-btn-hint{color:var(--pf27-tx-3)!important;}
+.pf27 :is(.gto-btn-FOLD,.ab-FOLD){--c:var(--pf27-fold);}
+.pf27 :is(.gto-btn-CHECK,.gto-btn-CHECK_BACK,.gto-btn-CALL,.gto-btn-LIMP,.ab-CHECK,.ab-CALL){--c:var(--pf27-call);}
+.pf27 :is(.gto-btn-BET,.gto-btn-BET33,.gto-btn-BET50,.gto-btn-OPEN,.ab-BET33,.ab-BET50){--c:var(--pf27-bet);}
+.pf27 :is(.gto-btn-BET75,.gto-btn-BET100,.gto-btn-RAISE,[class*="gto-btn-3BET"],[class*="gto-btn-4BET"],[class*="gto-btn-5BET"],.ab-BET75,.ab-BET100,.ab-RAISE,.ab-3BET){--c:var(--pf27-raise);}
+.pf27 :is(.gto-btn-ALLIN,.ab-ALLIN){--c:#D8457A;}
+/* La spécificité du bloc :is(.grid2…) redéfinit --c : on la rejoint. */
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) .gto-btn-FOLD{--c:var(--pf27-fold);}
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) :is(.gto-btn-CHECK,.gto-btn-CALL){--c:var(--pf27-call);}
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) :is(.gto-btn-BET,.gto-btn-BET33,.gto-btn-BET50,.gto-btn-OPEN){--c:var(--pf27-bet);}
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) :is(.gto-btn-RAISE,.gto-btn-BET75,.gto-btn-BET100,[class*="gto-btn-3BET"],[class*="gto-btn-4BET"],[class*="gto-btn-5BET"]){--c:var(--pf27-raise);}
+.pf27 :is(.grid2,.grid3,.grid4,.t1-actions-under,.t1-mob .mtr-actions) .gto-btn-ALLIN{--c:#D8457A;}
+
+/* Sizing presets + stepper */
+.pf27 .sizing-btn,
+.pf27 .sizing-step-btn,
+.pf27 .sizing-custom{
+  background:var(--pf27-s2)!important;
+  border-color:var(--pf27-line-2)!important;
+  color:var(--pf27-tx-2)!important;
+  box-shadow:none!important;
+}
+.pf27 .sizing-btn.on,.pf27 .sizing-btn.active,.pf27 .sizing-btn[aria-pressed="true"]{
+  color:var(--pf27-accent)!important;border-color:var(--pf27-accent-line)!important;background:var(--pf27-accent-soft)!important;
+}
+
+/* Boutons génériques du Trainer : primaire cyan plein, le reste en contour. */
+.pf27 .btn.btng,
+.pf27 .gto-next-btn,
+.pf27 .pf-p2-next button,
+.pf27 .pf-p2-next .btn{
+  background:var(--pf27-accent)!important;
+  border-color:var(--pf27-accent)!important;
+  color:#03151C!important;
+  box-shadow:none!important;
+  text-shadow:none!important;
+}
+.pf27 .btn.btns,
+.pf27 .btn.btnx{
+  background:var(--pf27-s2)!important;
+  border-color:var(--pf27-line-2)!important;
+  color:var(--pf27-tx-2)!important;
+  box-shadow:none!important;
+}
+
+/* ── Panneau droit (stratégie, vilain, historique, infos) ────────────── */
+.pf27 .t1-right,
+.pf27 .pf-mt-sharedcol,
+.pf27 .pf-p2{
+  background:var(--pf27-s1)!important;
+  border-color:var(--pf27-line)!important;
+  box-shadow:none!important;
+}
+.pf27 .pf-p2-sec{border-bottom-color:var(--pf27-line)!important;}
+.pf27 .pf-p2-h{color:var(--pf27-tx-3)!important;text-shadow:none!important;letter-spacing:.08em;}
+.pf27 .pf-p2-chip{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-2)!important;box-shadow:none!important;}
+.pf27 .pf-p2-vil-name{color:var(--pf27-tx)!important;text-shadow:none!important;}
+.pf27 .pf-p2-vil-sub,.pf27 .pf-p2-irow,.pf27 .pf-p2-hrow{color:var(--pf27-tx-2)!important;}
+.pf27 .pf-p2-vil-ava{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
+.pf27 .pf-p2-bar{background:var(--pf27-s3)!important;}
+.pf27 .pf-p2-locked{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
+.pf27 .pf-p2-reveal{background:transparent!important;border-color:var(--pf27-accent-line)!important;color:var(--pf27-accent)!important;box-shadow:none!important;}
+.pf27 .pf-p2-tl-track{background:var(--pf27-s3)!important;}
+.pf27 .pf-mt-panel-toggle{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-2)!important;box-shadow:none!important;}
+
+/* Verdict + grille EV (rendu solution visible) */
+.pf27 .evcell{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
+.pf27 .evcell.ev-ok{border-color:rgba(54,194,122,.55)!important;}
+.pf27 .evbar,.pf27 .freqbar{background:var(--pf27-s3)!important;}
+.pf27 .solbox,.pf27 .blbox,.pf27 .leakbox{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
+
+/* ── Barre de session, réglages, pause ───────────────────────────────── */
+.pf27 .pf-ws-settings-btn,
+.pf27 .sol-toggle-btn,
+.pf27 .mtr-ico-btn,
+.pf27 .mtbtn{
+  background:var(--pf27-s2)!important;
+  border-color:var(--pf27-line-2)!important;
+  color:var(--pf27-tx-2)!important;
+  box-shadow:none!important;
+}
+.pf27 .mtbtn.on{color:var(--pf27-accent)!important;border-color:var(--pf27-accent-line)!important;background:var(--pf27-accent-soft)!important;}
+.pf27 .pf-mt-coach-btn,.pf27 .mtr-coach-btn{box-shadow:none!important;}
+.pf27 .pf-session-drawer{background:var(--pf27-s1)!important;border-color:var(--pf27-line)!important;}
+.pf27 .error-toast{background:var(--pf27-s2)!important;border-color:var(--pf27-bet)!important;box-shadow:0 8px 20px rgba(0,0,0,.5)!important;}
+
+/* ── Écran de configuration (hors session) ───────────────────────────── */
+.pf27 .trainer-sidebar{background:var(--pf27-s1)!important;border-color:var(--pf27-line)!important;box-shadow:none!important;}
+.pf27 .ntab{box-shadow:none!important;}
+.pf27 .ntab.on{color:var(--pf27-accent)!important;border-color:var(--pf27-accent-line)!important;background:var(--pf27-accent-soft)!important;}
