@@ -22,13 +22,9 @@
        `bottom:22%;left:48%`), donc ne disent pas qui a payé.
 
    ── LE MODÈLE ─────────────────────────────────────────────────────────────
-   Une seule règle, celle du §26 : le moteur est la vérité, le visuel est une
-   PROJECTION qui a le droit d'être en retard — jamais en avance, jamais
-   différent à l'arrêt.
-
-       potAffiché(t) = potMoteur, sauf pendant une collecte en cours,
-                       où il reste à sa valeur d'avant jusqu'à l'arrivée
-                       des jetons.
+   Le pot peint comprend les mises posées devant les sièges : il change en même
+   temps que le tas. À la clôture du tour, les tas rejoignent le centre et le
+   total ne bouge pas.
 
    Ce module ne connaît ni React ni le DOM : il se teste sans navigateur.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -96,17 +92,6 @@ export function buildCollectSequence({ streetCommitted = {}, potBefore = 0, potA
     // Le pot ne bouge qu'à l'ARRIVÉE : c'est toute la règle du §12.
     { type: "POT_UPDATE", at: travel + collect, duration: cineDuration("potPulse", numTables), value: total },
   ];
-}
-
-/* ── PROJECTION DU POT (§26) ───────────────────────────────────────────────
-   Le moteur a déjà encaissé ; l'affichage attend les jetons. La fonction est
-   volontairement totale : sans collecte en cours, elle rend le pot du moteur,
-   donc le visuel ne peut pas rester bloqué sur une valeur périmée si une
-   animation est annulée (changement de spot, démontage). */
-export function projectDisplayedPot(enginePot, collect = null, now = 0) {
-  const engine = Number(enginePot) || 0;
-  if (!collect || !isFinite(collect.startedAt) || !(collect.landsAt > collect.startedAt)) return engine;
-  return now < collect.landsAt ? (Number(collect.potBefore) || 0) : engine;
 }
 
 /* ── PAS DE GHOST CHIPS (§28) ──────────────────────────────────────────────

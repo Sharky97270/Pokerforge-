@@ -125,7 +125,7 @@ const PROBE = () => {
     scrollH: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     /* Bouton de rappel des paramètres pendant la session. */
     boutonParametres: !!q('.pf-ws-settings-btn'),
-    drawerOuvert: !!q('.pf-settings-drawer.open'),
+    drawerOuvert: !!q('.trainer-sidebar.pf-session-drawer.open'),
   };
 };
 
@@ -187,7 +187,7 @@ try {
       await sleep(450);
       ouvert = await page.evaluate(PROBE);
       await capture(`${W}x${H}-${m}T-drawer`);
-      await page.evaluate(() => { const b = document.querySelector('.pf-settings-drawer .pf-drawer-close'); if (b) b.click(); });
+      await page.evaluate(() => { const b = document.querySelector('.pf-session-drawer.open .pf-drawer-close'); if (b) b.click(); });
       await sleep(450);
       refeme = await page.evaluate(PROBE);
     }
@@ -231,7 +231,7 @@ try {
       tuilesHorsWorkspace: ferme.tuiles.filter(t => +t.horsWorkspace > 1).length,
       scrollH: ferme.scrollH,
       boutonParametres: ferme.boutonParametres,
-      stabiliteDrawer: ouvert ? { ouverture: ecart(ferme, ouvert), fermeture: ecart(ferme, refeme) } : null,
+      stabiliteDrawer: ouvert ? { ouverture: ecart(ferme, ouvert), fermeture: ecart(ferme, refeme), aOuvert: ouvert.drawerOuvert, aReferme: !refeme.drawerOuvert } : null,
     };
 
     /* Retour à l'écran de configuration pour le mode suivant. */

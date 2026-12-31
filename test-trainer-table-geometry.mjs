@@ -29,7 +29,7 @@ const near = (a, b, tol, msg) => { n++; if (!(Math.abs(a - b) <= tol)) fails.pus
 
 /* ── FIXTURES : DES MESURES, PAS DES NOMBRES RONDS ─────────────────────────
    Zones et sièges relevés dans le navigateur (Chrome, 1600×950, 6-max) APRÈS la
-   refonte, via `scripts/trainer-bet-anchor-audit.mjs`. Rejouer le calcul sur une
+   refonte, via `trainer-bet-anchor-audit.mjs (retiré, voir git)`. Rejouer le calcul sur une
    ellipse idéalisée ne prouverait rien : les défauts vivaient précisément dans
    l'écart entre l'ellipse théorique et ce que le navigateur pose réellement
    (rayon des sièges, hauteur de tuile qui varie avec le bandeau de décision).

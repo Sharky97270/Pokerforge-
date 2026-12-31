@@ -447,6 +447,7 @@ function closeStreet(s) {
      quitté le tapis au commit). On remet les compteurs de street à zéro — on ne
      recrédite rien, on ne recrée rien. */
   const collecte = roundBb(s.seats.reduce((a, id) => a + s.players[id].contrib, 0));
+  s.collected = Object.fromEntries(s.seats.map(id => [id, s.players[id].contrib]));
   s.ledger.push({ street: s.street, actor: null, kind: "collect", amount: collecte, potAfter: s.pot });
   s.street = next;
   s.board = boardForStreet(s.fullBoard, next);

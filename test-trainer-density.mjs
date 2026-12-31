@@ -19,7 +19,7 @@
 
    La conformité VISUELLE (sièges sur l'anneau, chevauchements, uniformité des
    tuiles) est mesurée à part, dans un vrai navigateur :
-   scripts/trainer-mt-geometry.mjs --tables=3T --n=30
+   trainer-mt-geometry.mjs (retiré, voir git) --tables=3T --n=30
    ══════════════════════════════════════════════════════════════════════════ */
 import assert from "node:assert/strict";
 import {
