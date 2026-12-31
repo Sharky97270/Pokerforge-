@@ -1629,7 +1629,7 @@ function generateDynamicSpots(count=50,f={}){
          que personne n'avait construit. Un pot de 4-bet, ca se raconte —
          ouverture, 3-bet, 4-bet — et les trois sizings suffisent a le poser.
          3-bet OOP ~4x l'open, 4-bet ~2.3x le 3-bet : sizings de reference. */
-      const openV=2.5,heroThree=roundBb(openV*(hpos==="BB"?4.4:4.2)),fourBet=roundBb(heroThree*2.3);
+      const openV=2.5,heroThree=roundStep(openV*(hpos==="BB"?4.4:4.2)),fourBet=roundStep(heroThree*2.3);
       const toCall=roundBb(fourBet-heroThree);
       const line=buildPreflopLine({street:"Preflop",cat:"Vs 4-bet",hpos,vpos,toCall,villainOpenSize:openV,heroThreeBetSize:heroThree});
       const pot=line.pot;

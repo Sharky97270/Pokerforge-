@@ -66,11 +66,17 @@ for (const [source, sp] of spots) {
     const p = x => __ordre.indexOf(x);
     if (!toCall && p(sp.hpos) >= 0 && p(sp.vpos) >= 0 && p(sp.hpos) < p(sp.vpos) && ctx.preActions.some(a => a.street === sp.street && a.position === sp.vpos)) non("le vilain a parlé avant Hero qui est premier", sp, source);
   }
-  if (Math.abs(niveau - h - toCall) > .26 && !(pre && !ctx.facing)) non("montant à payer ≠ mise affrontée", sp, `${source} ${dit} toCall ${toCall}`);
+  /* Tout l'argent se joue par demi-blindes : un montant hors du pas est arrondi
+     par le bouton et pas par la consigne (« à payer 21.8bb » / « Call 22bb »). */
+  const horsPas = [["à payer", toCall], ["pot", +sp.pot || 0], ["mise affrontée", ctx.facing?.amount || 0], ...Object.entries(c)].filter(([, v]) => Math.abs(v * 2 - Math.round(v * 2)) > 1e-6);
+  if (horsPas.length) non("montant hors du pas de 0.5bb", sp, `${source} ${sp.templateId || sp.cat} ${horsPas.map(([k, v]) => k + " " + v).join(", ")}`);
+  if (Math.abs(niveau - h - toCall) > .01 && !(pre && !ctx.facing)) non("montant à payer ≠ mise affrontée", sp, `${source} ${dit} toCall ${toCall}`);
   /* La même comptabilité que la table : tapis restants et capacité adverse. */
   const lg = trainerHandLedger({ spot: sp, ctx, seatOrder: POSITIONS_BY_SIZE[sp.nplayers || 6], streetContributions: c, pot: sp.pot, seatStates: {}, toCall });
   const sz = sizingContext({ street: sp.street, streetCommitted: c, heroPos: sp.hpos, heroRemaining: lg.seats[sp.hpos].remaining, potBefore: sp.pot, toCall, opponentCapacity: lg.opponentCapacity });
   const r = sp.acts.map(a => resolveTrainerAction({ action: a, ctx: sz }));
+  const suivre = r.find(x => x.family === "CALL" && !x.allIn);
+  if (suivre && toCall > 0 && suivre.label !== `Call ${toCall}bb`) non("bouton Call ≠ montant à payer annoncé", sp, `${source} à payer ${toCall}bb / ${suivre.label}`);
   if (toCall > 0 && r.some(x => x.family === "CHECK")) non("Check proposé face à une mise", sp, `${source} ${sp.acts.map(a => a.id + ":" + a.l)}`);
   if (!pre && !toCall && r.some(x => x.family === "FOLD")) non("Fold proposé sans mise", sp, source);
   if (!sp.acts[sp.ok]) non("bonne réponse absente des boutons", sp, source);
