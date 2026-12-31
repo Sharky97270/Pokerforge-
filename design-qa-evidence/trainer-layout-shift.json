@@ -8,29 +8,29 @@
  "rapport": [
   {
    "mode": "2T",
-   "releves": 32,
+   "releves": 31,
    "ecarts": [],
    "couverture": {
     "action": 8,
     "resultat": 7,
     "verdictDecision": 7,
     "solutionOuverte": 3,
-    "raccourciLot": 3
+    "raccourciLot": 2
    },
    "ref": [
     {
      "t": 0,
      "x": 194,
-     "y": 114,
+     "y": 113,
      "w": 535,
-     "h": 795
+     "h": 796
     },
     {
      "t": 1,
      "x": 737,
-     "y": 114,
+     "y": 113,
      "w": 535,
-     "h": 795
+     "h": 796
     }
    ],
    "stable": true,
@@ -41,33 +41,32 @@
    "releves": 30,
    "ecarts": [],
    "couverture": {
-    "action": 8,
+    "action": 9,
     "resultat": 7,
     "verdictDecision": 7,
-    "solutionOuverte": 3,
-    "raccourciLot": 3
+    "solutionOuverte": 3
    },
    "ref": [
     {
      "t": 0,
      "x": 202,
-     "y": 112,
+     "y": 111,
      "w": 519,
-     "h": 394.5
+     "h": 395
     },
     {
      "t": 1,
      "x": 745,
-     "y": 112,
+     "y": 111,
      "w": 519,
-     "h": 394.5
+     "h": 395
     },
     {
      "t": 2,
      "x": 473.5,
-     "y": 516.5,
+     "y": 516,
      "w": 519,
-     "h": 394.5
+     "h": 395
     }
    ],
    "stable": true,
@@ -75,43 +74,43 @@
   },
   {
    "mode": "4T",
-   "releves": 27,
+   "releves": 33,
    "ecarts": [],
    "couverture": {
-    "action": 6,
+    "action": 10,
     "resultat": 7,
     "verdictDecision": 7,
     "solutionOuverte": 3,
-    "raccourciLot": 5
+    "raccourciLot": 2
    },
    "ref": [
     {
      "t": 0,
      "x": 194,
-     "y": 114,
+     "y": 113,
      "w": 535,
-     "h": 393.5
+     "h": 394
     },
     {
      "t": 1,
      "x": 737,
-     "y": 114,
+     "y": 113,
      "w": 535,
-     "h": 393.5
+     "h": 394
     },
     {
      "t": 2,
      "x": 194,
-     "y": 515.5,
+     "y": 515,
      "w": 535,
-     "h": 393.5
+     "h": 394
     },
     {
      "t": 3,
      "x": 737,
-     "y": 515.5,
+     "y": 515,
      "w": 535,
-     "h": 393.5
+     "h": 394
     }
    ],
    "stable": true,

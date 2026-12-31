@@ -60,6 +60,7 @@ import { solvePreflopPushFold } from "../solver/api.js";
 import { potDistributionSupport } from "../potDistribution.js";
 import { dealVillainHand, villainHandStrength, handTilt, neutralStrength } from "../trainerVillainHand.js";
 import { resolveExtraCallers, SQUEEZE_RANGE_PCT, OPEN_RANGE_PCT, EXTRA_CALLER_LIMITS } from "../trainerExtraCallers.js";
+import PF27_CSS from "../trainer2027/trainer-2027.css?raw";
 import { TrainerReviewPanel, appendPlayedSpot, loadPlayedSpots, buildTrainerReview } from "./PracticedHands.jsx";
 
 const SEAT_DEFAULT_STATS={
@@ -1612,6 +1613,38 @@ function buildRangeFreqs(pos,action,stackBB=100){
     result[k]={action:v,freq,eq,ev,eqr:parseFloat((ev/Math.max(0.001,eq/100)).toFixed(2))};
   }
   return result;
+}
+
+/* ── Trainer 2027 — mini-matrice 13×13 du panneau Stratégie ──
+   Même source que RangeGrid (buildRangeFreqs), donc même chart HEURISTIQUE :
+   le libellé le dit, la matrice ne se présente jamais comme une sortie de
+   solveur. La case de la main du Hero est cerclée. Les clés suivent buildRange :
+   case (i,j) = RANKS_GRID[i]+RANKS_GRID[j] + (i<j ? "s" : "o"), paire si i===j. */
+function heroHandCell(hand){
+  if(!Array.isArray(hand)||hand.length<2)return null;
+  const a=RANKS_GRID.indexOf(hand[0]?.r),b=RANKS_GRID.indexOf(hand[1]?.r);
+  if(a<0||b<0)return null;
+  const hi=Math.min(a,b),lo=Math.max(a,b);
+  if(hi===lo)return{i:hi,j:hi};
+  return hand[0]?.s===hand[1]?.s?{i:hi,j:lo}:{i:lo,j:hi};
+}
+function StrategyMatrix({pos,action,stackBB,hand}){
+  const data=buildRangeFreqs(pos,action,stackBB);
+  const hc=heroHandCell(hand);
+  const cells=[];
+  for(let i=0;i<13;i++)for(let j=0;j<13;j++){
+    const k=i===j?RANKS_GRID[i]+RANKS_GRID[i]:RANKS_GRID[i]+RANKS_GRID[j]+(i<j?"s":"o");
+    const f=data[k]?.freq||{r:0,c:0,f:100};
+    const lbl=i===j?k:(i<j?RANKS_GRID[i]+RANKS_GRID[j]+"s":RANKS_GRID[j]+RANKS_GRID[i]+"o");
+    const isHero=hc&&hc.i===i&&hc.j===j;
+    cells.push(
+      <span key={k} className={`pf27-mx-cell${isHero?" hero":""}`} title={`${lbl} — raise ${f.r}% · call ${f.c}% · fold ${f.f}%`}
+        style={{background:`linear-gradient(to right,var(--pf27-raise) 0 ${f.r}%,var(--pf27-call) ${f.r}% ${f.r+f.c}%,var(--pf27-fold-cell) ${f.r+f.c}% 100%)`}}>
+        {lbl}
+      </span>
+    );
+  }
+  return <div className="pf27-mx" role="img" aria-label={`Range indicative ${pos}`}>{cells}</div>;
 }
 
 /* Couleurs par action — GTO Wizard style */
@@ -6221,270 +6254,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       </>
     );
 
-    /* ══ TIMELINE — bas du bandeau droit (maquette v2). Progression de session
-       + navigation. Ne chevauche jamais les actions (désormais sous la table). ══ */
-    const renderTimeline=()=>{
-      const total=spotTotal||20;
-      const done=Math.min(spotIndex+(answered!==null?1:0),total);
-      const tbtn={width:24,height:24,borderRadius:7,cursor:"pointer",border:"1px solid #16305f",background:"#081527",color:"#cfe0ff",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center"};
-      return(
-        <div className="mtr-timeline-panel" style={{flexShrink:0,borderTop:"1px solid #152D6E",background:"linear-gradient(180deg,#040B22,#030912)",padding:"5px 10px 6px"}}>
-          <div style={{display:"flex",alignItems:"center",gap:7,marginBottom:4}}>
-            <span style={{fontFamily:"'Space Grotesk',sans-serif",fontSize:8,fontWeight:800,letterSpacing:".12em",color:"#54b8ff"}}>TIMELINE</span>
-            <div style={{flex:1,height:4,borderRadius:20,background:"#0c1e3e",overflow:"hidden"}}>
-              <div style={{height:"100%",width:`${total?done/total*100:0}%`,background:"linear-gradient(90deg,#1F8BFF,#34D8FF)",borderRadius:20,boxShadow:"0 0 8px rgba(52,180,255,.5)",transition:"width .3s"}}/>
-            </div>
-            <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:8,color:T.text3,minWidth:30,textAlign:"right"}}>{done}/{total}</span>
-          </div>
-          <div style={{display:"flex",alignItems:"center",gap:4,justifyContent:"center"}}>
-            <button style={{...tbtn,opacity:.4,cursor:"not-allowed"}} disabled title="Début">⏮</button>
-            <button style={{...tbtn,opacity:.4,cursor:"not-allowed"}} disabled title="Précédent">⏪</button>
-            <button style={{...tbtn,width:28,height:28,fontSize:12,background:"linear-gradient(135deg,#1F8BFF,#7c3cff)",border:"none",color:"#fff",boxShadow:"0 0 12px rgba(80,120,255,.34)",opacity:nextBusy?.65:1,cursor:nextBusy?"wait":"pointer"}} disabled={nextBusy} onClick={()=>{if(phase==="done")callNext();}} title={phase==="done"?nextLabel:"En cours"}>▶</button>
-            <button style={{...tbtn,opacity:nextBusy?.65:1,cursor:nextBusy?"wait":"pointer"}} disabled={nextBusy} onClick={callNext} title={nextLabel}>⏩</button>
-            <button style={{...tbtn,opacity:(isLast||nextBusy)?.4:1,cursor:(isLast||nextBusy)?"not-allowed":"pointer"}} disabled={isLast||nextBusy} onClick={callNext} title="Passer">⏭</button>
-            <span style={{marginLeft:5,fontFamily:"'JetBrains Mono',monospace",fontSize:7.5,color:T.text4,border:"1px solid #16305f",borderRadius:5,padding:"2px 6px"}}>1×</span>
-            <button style={{...tbtn,marginLeft:1}} onClick={onFocusToggle} title="Focus / plein écran">⛶</button>
-          </div>
-        </div>
-      );
-    };
-
-      const renderRightPanel=()=>(
-        <div className="t1-right" style={{flex:"0 0 32%",display:"flex",flexDirection:"column",background:"linear-gradient(180deg,#030D2A,#020810)",borderLeft:"1px solid #152D6E",overflow:"hidden",minWidth:0}}>
-
-          {/* HUD compact */}
-          <div style={{flexShrink:0,background:"linear-gradient(90deg,#040B1F,#030D2A)",borderBottom:"1px solid #152D6E",padding:"5px 10px",display:"flex",flexWrap:"wrap",gap:4,alignItems:"center"}}>
-            <span className="hud-chip hud-pos" style={{fontSize:8.5,padding:"2px 7px"}}>📍 {spot.hpos}</span>
-            <span className="hud-chip hud-stack" style={{fontSize:8.5,padding:"2px 7px"}} title="Tapis restant d'Hero">📊 {fmt(heroStackRemaining)}</span>
-            <span className="hud-chip hud-spr" style={{fontSize:8.5,padding:"2px 7px"}}>SPR {spr}</span>
-            {potOddsStr&&<span className="hud-chip hud-odds" style={{fontSize:8.5,padding:"2px 7px"}}>Odds {potOddsStr}</span>}
-            <span style={{marginLeft:"auto",padding:"2px 7px",borderRadius:5,fontFamily:"'Space Grotesk',sans-serif",fontSize:8,fontWeight:700,background:trainerMode==="gto"?"rgba(52,216,255,.08)":"rgba(255,138,61,.08)",color:trainerMode==="gto"?"#34D8FF":"#FF8A3D",border:`1px solid ${trainerMode==="gto"?"rgba(52,216,255,.2)":"rgba(255,138,61,.2)"}`}}>{trainerMode==="gto"?"GTO":PLATFORM_PROFILES[platform]?.flag||"🦈"}</span>
-            <div className="hud-diff" style={{fontSize:8,padding:"1px 6px"}}><span style={{width:5,height:5,borderRadius:"50%",background:diffCol,flexShrink:0}}/>{diffLabel}</div>
-          </div>
-
-          {/* ── ZONE SCROLLABLE ── */}
-          <div style={{flex:1,overflowY:"auto",overflowX:"hidden",display:"flex",flexDirection:"column",minHeight:0}}>
-
-            {/* VILLAIN THINKING dans la colonne droite */}
-            {phase==="villain_thinking"&&(()=>{
-              const vp=VILLAIN_PROFILES[spot.vtype];
-              return(
-                <div style={{flexShrink:0,background:"linear-gradient(135deg,rgba(155,92,255,.1),rgba(155,92,255,.03))",borderBottom:"1px solid rgba(155,92,255,.2)",padding:"10px 12px"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:7}}>
-                    <div style={{width:38,height:38,borderRadius:"50%",flexShrink:0,background:vp?`${vp.col}18`:"rgba(155,92,255,.15)",border:`2px solid ${vp?vp.col+"66":"rgba(155,92,255,.5)"}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,boxShadow:`0 0 16px ${vp?vp.col+"44":"rgba(155,92,255,.3)"}`,animation:"seatVilActive 1.5s ease-in-out infinite"}}>🤔</div>
-                    <div style={{flex:1}}>
-                      <div style={{fontFamily:"'Space Grotesk',sans-serif",fontSize:10,fontWeight:800,color:vp?vp.col:"#9B5CFF",marginBottom:2}}>⚡ {spot.vpos} · {spot.vtype}</div>
-                      <div style={{fontSize:8,color:T.text4,fontFamily:T.stats}}>{trainerMode==="exploit"&&vp?`Profil ${spot.vtype} — VPIP ${vp.vpip}%, Agg ${vp.agg}…`:"Calcule la stratégie GTO optimale…"}</div>
-                    </div>
-                    <span style={{padding:"2px 7px",borderRadius:20,background:"rgba(155,92,255,.08)",border:"1px solid rgba(155,92,255,.2)",fontSize:7.5,fontWeight:700,color:"rgba(155,92,255,.8)"}}>🤖 IA</span>
-                  </div>
-                  <div style={{overflow:"hidden",borderRadius:2,background:"rgba(155,92,255,.1)"}}>
-                    <div className="think-bar" style={{background:`linear-gradient(90deg,${vp?vp.col+"66":"rgba(155,92,255,.5)"},${vp?vp.col:"#9B5CFF"})`}}/>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* VILLAIN IA HUD — style GTO Wizard moderne */}
-            {(()=>{
-              const vp=VILLAIN_PROFILES[spot.vtype];
-              if(!vp)return null;
-              return(
-                <div style={{flexShrink:0,padding:"9px 11px 8px",borderBottom:"1px solid #152D6E",background:"rgba(155,92,255,.03)"}}>
-                  <div style={{fontSize:7.5,color:"#9B5CFF",fontFamily:T.stats,fontWeight:800,letterSpacing:".1em",marginBottom:6}}>VILLAIN IA</div>
-                  <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:7}}>
-                    <div style={{width:38,height:38,borderRadius:"50%",flexShrink:0,background:`${vp.col}18`,border:`2px solid ${vp.col}55`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:19,boxShadow:`0 0 14px ${vp.col}33`}}>{vp.ico||"🤖"}</div>
-                    <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontFamily:"'Space Grotesk',sans-serif",fontSize:11,fontWeight:800,color:vp.col,marginBottom:1}}>{spot.vtype}</div>
-                      <div style={{fontSize:7.5,color:T.text4,fontFamily:T.stats,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{spot.vpos} · {vp.desc}</div>
-                    </div>
-                  </div>
-                  {[["VPIP",vp.vpip,50,"#34D8FF"],["PFR",vp.pfr,40,"#10D87A"],["Agg",Math.round(vp.agg*20),100,"#FF8A3D"]].map(([lbl,val,max,col])=>(
-                    <div key={lbl} style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
-                      <span style={{width:24,fontSize:7.5,fontFamily:T.stats,color:T.text4,flexShrink:0}}>{lbl}</span>
-                      <div style={{flex:1,height:4,background:"rgba(255,255,255,.06)",borderRadius:2,overflow:"hidden"}}>
-                        <div style={{height:"100%",width:`${(val/max)*100}%`,background:col,borderRadius:2,transition:"width .6s"}}/>
-                      </div>
-                      <span style={{width:26,textAlign:"right",fontSize:7.5,fontFamily:T.mono,color:col,flexShrink:0}}>{lbl==="Agg"?vp.agg:val+"%"}</span>
-                    </div>
-                  ))}
-                  {trainerMode==="exploit"&&vp.exploitTip&&(
-                    <div style={{marginTop:5,padding:"4px 7px",borderRadius:5,background:`${vp.col}0C`,border:`1px solid ${vp.col}28`,fontSize:7.5,color:vp.col,fontFamily:T.stats,lineHeight:1.45}}>{vp.exploitTip}</div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* ── §15 — UN VERDICT NE SURVIT PAS À SA STREET ────────────────
-                `heroFeedback` est le verdict de la décision NOTÉE, posée une
-                fois pour le spot. En coup complet, cette décision est la
-                première d'une série : le badge vert ou rouge du préflop restait
-                collé au panneau pendant le flop, le turn et la river, à côté
-                d'un en-tête qui annonce pourtant « ANALYSE — RIVER ». Deux
-                lectures contradictoires au même endroit.
-                Le coup complet a son propre retour par street (`fhFeedback`,
-                remis à zéro à chaque changement de street) et son bilan à la
-                fin. L'autre point de rendu de ce même bloc porte déjà cette
-                garde : on l'aligne. */}
-            {answered!==null&&!playingFull&&renderHeroFeedback()}
-
-            {/* ANALYSE GTO */}
-            {(()=>{
-              const solBlurred=!showSol;
-              const accentCols=["#FF4560","#10D87A","#1F8BFF","#FFC247","#9B5CFF"];
-              const bestEv=spot.ev[spot.acts[spot.ok]?.id]||0;
-              return(
-                <div style={{flexShrink:0,padding:"9px 11px 8px",borderBottom:"1px solid #152D6E",position:"relative",overflow:"hidden"}}>
-                  <div style={{fontSize:7.5,color:"#34D8FF",fontFamily:T.stats,fontWeight:800,letterSpacing:".1em",marginBottom:6}}>ANALYSE GTO</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:4}}>
-                    {spot.acts.map((a,i)=>{
-                      const freq=spot.freq[a.id]||0;
-                      if(freq===0)return null;
-                      const isB=i===spot.ok;
-                      const col=accentCols[i%accentCols.length];
-                      return(
-                        <div key={i} style={{display:"flex",alignItems:"center",gap:5}}>
-                          <span style={{width:34,fontSize:8,fontFamily:T.stats,fontWeight:700,color:isB?T.green:T.text3,flexShrink:0}}>{a.l}</span>
-                          <div style={{flex:1,height:5,background:"rgba(255,255,255,.05)",borderRadius:3,overflow:"hidden"}}>
-                            <div style={{height:"100%",width:`${freq}%`,background:col,borderRadius:3,transition:"width .7s"}}/>
-                          </div>
-                          <span style={{width:24,textAlign:"right",fontSize:8,fontFamily:T.mono,color:isB?T.green:T.text4}}>{freq}%</span>
-                          {spot.ev[a.id]!==undefined&&<span style={{width:38,textAlign:"right",fontSize:8,fontFamily:T.mono,color:spot.ev[a.id]>=0?T.green:T.red,flexShrink:0}}>{spot.ev[a.id]>=0?"+":""}{spot.ev[a.id]?.toFixed(1)}</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",gap:5,marginTop:5}}>
-                    <span style={{fontSize:7.5,color:T.text4,fontFamily:T.stats}}>EV optimal :</span>
-                    <span style={{fontSize:9,fontFamily:T.mono,fontWeight:700,color:bestEv>=0?T.green:T.amber}}>{bestEv>0?"+":""}{fmtNum(bestEv,2)}bb</span>
-                  </div>
-                  {solBlurred&&(
-                    <div className="sol-lock">
-                      <span style={{fontSize:16}}>🔒</span>
-                      <span style={{fontSize:8,fontFamily:T.stats,fontWeight:700,color:T.text3,letterSpacing:".05em"}}>Solution masquée</span>
-                      <button onClick={onToggleSol} className="sol-toggle-btn sol-hidden" style={{marginTop:5,fontSize:8,padding:"3px 10px"}}>Révéler</button>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* ANALYSE EXPLOIT */}
-            {(()=>{
-              const solBlurred=!showSol;
-              const vp=VILLAIN_PROFILES[spot.vtype];
-              return(
-                <div style={{flexShrink:0,padding:"8px 11px",borderBottom:"1px solid #152D6E",position:"relative",overflow:"hidden"}}>
-                  <div style={{fontSize:7.5,color:"#FF8A3D",fontFamily:T.stats,fontWeight:800,letterSpacing:".1em",marginBottom:5}}>ANALYSE EXPLOIT</div>
-                  <div style={{fontSize:8,color:T.text3,fontFamily:"'Inter',sans-serif",lineHeight:1.5,marginBottom:4}}>{spot.expl||"Analysez la range villain et choisissez l'action exploitative optimale."}</div>
-                  {vp&&<div style={{padding:"4px 7px",borderRadius:5,background:`${vp.col}10`,border:`1px solid ${vp.col}28`,fontSize:7.5,color:vp.col,fontFamily:T.stats}}>Agg: {vp.agg} · {vp.desc}</div>}
-                  {solBlurred&&(
-                    <div className="sol-lock">
-                      <span style={{fontSize:16}}>🔒</span>
-                      <span style={{fontSize:8,fontFamily:T.stats,fontWeight:700,color:T.text3,letterSpacing:".05em"}}>Solution masquée</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* HISTORIQUE — chemin d'action complet jusqu'à Hero (préflop reconstruit) + actions live */}
-            {(()=>{
-              const fullLog=[...(spotCtx.preActions||[]),...handLog];
-              return(
-            <div style={{flexShrink:0,padding:"8px 11px",borderBottom:"1px solid #152D6E"}}>
-              <div style={{fontSize:7.5,color:"#FFC247",fontFamily:T.stats,fontWeight:800,letterSpacing:".1em",marginBottom:5}}>HISTORIQUE</div>
-              {fullLog.length>0?(
-                <div style={{display:"flex",flexDirection:"column",gap:3}}>
-                  {fullLog.map((t,i)=>{
-                    const isHeroRow=t.position===spot.hpos;
-                    return(
-                    <div key={i} style={{display:"flex",alignItems:"center",gap:4,opacity:t.actionType==="FOLD"?.55:1}}>
-                      <span style={{width:26,fontSize:7.5,fontFamily:T.stats,fontWeight:700,color:isHeroRow?T.gold:T.text3,padding:"1px 4px",borderRadius:3,background:isHeroRow?"rgba(255,194,71,.1)":"rgba(255,255,255,.04)",border:`1px solid ${isHeroRow?"rgba(255,194,71,.25)":"rgba(255,255,255,.06)"}`,flexShrink:0}}>{t.position}</span>
-                      <span className={`tlact ${tlCls(t.actionType)}`} style={{fontSize:7.5,padding:"1px 5px"}}>{trainerActionVerb(t.actionType)}</span>
-                      {(t.displayAmount??t.amountBb)>0&&<span style={{fontSize:7.5,fontFamily:T.mono,color:T.amber,marginLeft:"auto"}}>{fmt(t.displayAmount??t.amountBb)}</span>}
-                      {t.potAfterAction>0&&<span style={{fontSize:7.5,fontFamily:T.mono,color:T.text4,marginLeft:(t.displayAmount??t.amountBb)>0?0:"auto"}}>P {fmt(t.potAfterAction)}</span>}
-                    </div>
-                    );
-                  })}
-                  {answered===null&&<div style={{display:"flex",alignItems:"center",gap:4,marginTop:1}}>
-                    <span style={{width:26,fontSize:7.5,fontFamily:T.stats,fontWeight:800,color:T.gold,padding:"1px 4px",borderRadius:3,background:"rgba(255,194,71,.14)",border:"1px solid rgba(255,194,71,.35)",flexShrink:0}}>{spot.hpos}</span>
-                    <span style={{fontSize:7.5,color:T.gold,fontFamily:T.stats,fontStyle:"italic"}}>à toi de jouer{spotCtx.facing?` — face à ${spotCtx.facing.label.toLowerCase()} ${fmt(spotCtx.facing.amount)}`:(/^pre/i.test(spot.street||"")?" — premier à parler":` — ${spot.vpos} check`)}</span>
-                  </div>}
-                </div>
-              ):(
-                <div style={{fontSize:8.5,color:T.text4,fontFamily:T.stats,fontStyle:"italic"}}>Pas encore d'actions</div>
-              )}
-            </div>
-              );
-            })()}
-
-            {/* INFORMATIONS */}
-            <div style={{flexShrink:0,padding:"8px 11px",borderBottom:"1px solid #152D6E"}}>
-              <div style={{fontSize:7.5,color:"#10D87A",fontFamily:T.stats,fontWeight:800,letterSpacing:".1em",marginBottom:5}}>INFORMATIONS</div>
-              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"3px 8px"}}>
-                {[
-                  ["Street",spot.street,"#34D8FF"],
-                  ["Pot",fmt(currentPotBb||1.5),T.gold],
-                  ["Stack",fmt(parseFloat(spot.stack)||100)+" bb",T.amber],
-                  ["SPR",spr,T.text3],
-                  ...(spot.toCall>0?[["Pot odds",potOddsStr,"#FF8A3D"]]:[] ),
-                  ["Difficulté",spot.diff===1?"Débutant":spot.diff===2?"Inter.":spot.diff===3?"Avancé":"Expert",spot.diff===1?T.green:spot.diff===2?T.amber:spot.diff===3?T.red:"#9B5CFF"],
-                ].map(([lbl,val,col])=>(
-                  <div key={lbl} style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                    <span style={{fontSize:7.5,color:T.text4,fontFamily:T.stats}}>{lbl}</span>
-                    <span style={{fontSize:8.5,fontFamily:T.mono,fontWeight:700,color:col}}>{val}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* EV RÉSULTATS */}
-            {phase==="done"&&answered!==null&&(
-              <div style={{flexShrink:0}}>{renderEvResults()}</div>
-            )}
-
-            {/* FULL-HAND : actions accessibles même solution masquée */}
-            {renderFhActions()}
-
-            {/* ══ AIDE MULTI-TABLE — contenu de l'ex-bandeau bas, intégré ici quand
-               la solution est affichée (numTables>1). Piloté par le spot de la table active. ══ */}
-            {numTables>1&&showSol&&(()=>{
-              const acts=Array.isArray(spot?.acts)?spot.acts:[];
-              const sk=(i,f)=>acts[i]?.l||f;
-              return(
-                <div className="pf-mtp-help">
-                  <div className="pf-mtp-title" style={{color:"#54b8ff"}}>INSTRUCTIONS</div>
-                  <div className="pf-mtp-help-instr">
-                    <strong>{(spot?.street||"PREFLOP").toUpperCase()} · {spot?.hpos||"Hero"}</strong>
-                    <span>{spot?.desc||"Prends la meilleure décision sur cette table."}</span>
-                  </div>
-                  <div className="pf-mtp-title" style={{color:"#54b8ff",marginTop:8}}>RACCOURCIS</div>
-                  <div className="pf-mtp-help-keys">
-                    {[["F1",sk(0,"Fold")],["F2",sk(1,"Check/Call")],["F3",sk(2,"Bet/Raise")],["F4",sk(3,"Bet Pot/All-in")]].map(([k,l])=>(
-                      <div key={k} className="pf-mtp-help-key"><span className="kk">{k}</span><span className="kl">{l}</span></div>
-                    ))}
-                  </div>
-                  <div className="pf-mtp-title" style={{color:"#54b8ff",marginTop:8}}>RAPPELS · ACTIONS RAPIDES</div>
-                  <ul className="pf-mtp-help-list">
-                    <li>La table active (halo bleu) reçoit les raccourcis F1–F4.</li>
-                    <li>Clique une autre table pour la rendre active.</li>
-                    <li>Min = mise minimale · 2.5x/3x/3.5x/4x = multiplier · All-in = tapis.</li>
-                    <li>+/- = ajuster le montant.</li>
-                  </ul>
-                </div>
-              );
-            })()}
-
-          </div>{/* ── fin zone scrollable ── */}
-
-          {/* ══ TIMELINE — bas du bandeau droit (maquette v2). Les actions Héro
-             sont désormais centrées sous la table : plus aucun chevauchement. ══ */}
-          {renderTimeline()}
-
-        </div>
-      );
-
     if(is1T) return(
       <div style={{display:"flex",flexDirection:"column",height:"100%",background:"#030712",overflow:"hidden"}}>
 
@@ -6642,7 +6411,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
           })()}
 
           {/* ── FEUTRE OVALE PREMIUM ── */}
-          <div className="felt-oval" style={trainerFeltStyle(1,{phase,errorFlash,geometry:trainingLayout.tableGeometry})}>
+          <div className={`felt-oval${errorFlash?" pf27-err":phase==="hero"?" pf27-turn":""}`} style={trainerFeltStyle(1,{phase,errorFlash,geometry:trainingLayout.tableGeometry})}>
             {/* Rail intérieur — double ring premium */}
             <div style={feltRailStyle(1,"outer",trainingLayout.tableGeometry)}/>
             <div style={feltRailStyle(1,"inner",trainingLayout.tableGeometry)}/>
@@ -7092,9 +6861,9 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
           const cur=s===spot.street;
           return <span key={s} style={{
             padding:"1px 7px",borderRadius:20,fontSize:8,fontFamily:T.stats,fontWeight:700,letterSpacing:".05em",
-            background:cur?"rgba(255,194,71,.14)":done?"rgba(16,216,122,.08)":"rgba(255,255,255,.03)",
-            color:cur?T.gold:done?T.green:T.text4,
-            border:`1px solid ${cur?"rgba(255,194,71,.3)":done?"rgba(16,216,122,.15)":"transparent"}`
+            background:cur?"var(--pf27-accent-soft)":"transparent",
+            color:cur?"var(--pf27-accent)":done?"var(--pf27-tx-2)":"var(--pf27-tx-3)",
+            border:`1px solid ${cur?"var(--pf27-accent-line)":"transparent"}`
           }}>{s}</span>;
         })}
         <span style={{width:1,height:10,background:"#152D6E",margin:"0 2px"}}/>
@@ -7144,7 +6913,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       }}>
 
         {/* FEUTRE OVALE PREMIUM — multi-table (bleu-nuit, cohérent avec le 1T figé) */}
-        <div className="felt-oval" style={{
+        <div className={`felt-oval${errorFlash?" pf27-err":phase==="hero"?" pf27-turn":""}`} style={{
           position:"absolute",top:`${trainingLayout.tableGeometry.top}%`,left:`${trainingLayout.tableGeometry.left}%`,right:`${trainingLayout.tableGeometry.right}%`,bottom:`${trainingLayout.tableGeometry.bottom}%`,
           background:"radial-gradient(ellipse at 50% 25%,rgba(26,62,115,.95) 0%,rgba(13,38,78,.99) 38%,rgba(6,20,46,.998) 70%,#030b1e 100%)",
           border:"1px solid rgba(255,214,121,.58)",
@@ -9178,45 +8947,22 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
     const isGto=trainerMode==="gto";
     // Barre GTO : freq + EV par action
     const actRows=acts.map((a,i)=>({a,i,freq:Math.round(Number(s.freq?.[a.id]||0)),ev:Number(s.ev?.[a.id]||0),best:i===s.ok,chosen:ans&&i===ans.ua}));
-    const barCol=(a)=>{const t=trainerActionType(a);return t==="FOLD"?"#E5485D":t==="ALLIN"?"#FF4D6D":t==="CALL"?"#20CFFF":t==="CHECK"||t==="CHECK_BACK"?"#25D487":"#FFB800";};
+    /* Code couleur 2027 : le même que les boutons d'action de la table. */
+    const barCol=(a)=>{const t=trainerActionType(a);return t==="FOLD"?"var(--pf27-fold)":t==="ALLIN"?"var(--pf27-allin)":t==="CALL"||t==="CHECK"||t==="CHECK_BACK"||t==="LIMP"?"var(--pf27-call)":t==="RAISE"||/BET(75|100)|^[345]BET/.test(t)?"var(--pf27-raise)":"var(--pf27-bet)";};
+    const streetNow=inFh?fhCur.street:(live&&live.street?live.street:(s.street||"Preflop"));
+    const isPreflopNow=/^pre/i.test(String(streetNow));
+    /* La matrice décrit le NŒUD (ouvrir, défendre, répondre au 3-bet), pas
+       l'action conseillée : « Range SB · Fold » ne voulait rien dire. */
+    const facingKind=s.ctx?.facing?.kind||null;
+    const matrixNode=s.cat==="Vs 3-bet"||s.cat==="Vs 4-bet"||facingKind==="3bet"||facingKind==="4bet"?{action:"facing3bet",label:"face au 3-bet"}
+      :s.cat==="Vs Open"||facingKind?{action:"defend",label:"défense"}
+      :{action:"open",label:"ouverture"};
     const isLastBatch=idx+ntables>=Math.min(smode===999?queue.length:smode,queue.length);
-    return(
-      <div className="pf-p2">
-        {/* Bandeau chips : contexte */}
-        <div className="pf-p2-chips">
-          <span className="pf-p2-chip"><b>↑</b>{s.hpos}</span>
-          <span className="pf-p2-chip">{roundBb(stackN)}bb</span>
-          <span className="pf-p2-chip">SPR {spr}</span>
-          <span className="pf-p2-chip" style={{color:isGto?"#34D8FF":"#FF8A3D",borderColor:isGto?"#1a4a66":"#5a3a1a"}}>{isGto?"GTO":"Exploit"}</span>
-          <span className="pf-p2-chip" style={{marginLeft:"auto",color:diffCol,borderColor:"transparent",background:"transparent",fontWeight:700}}>● {diffLbl}</span>
-        </div>
-
-        {/* VILLAIN IA */}
-        {vp&&(
-          <section className="pf-p2-sec">
-            <div className="pf-p2-h">VILLAIN IA</div>
-            <div className="pf-p2-vil">
-              <div className="pf-p2-vil-ava" style={{borderColor:vp.col+"88",boxShadow:`0 0 16px ${vp.col}44`,background:`${vp.col}18`}}>{vp.ico||"🤖"}</div>
-              <div style={{minWidth:0,flex:1}}>
-                <div className="pf-p2-vil-name" style={{color:vp.col}}>{s.vtype}</div>
-                <div className="pf-p2-vil-sub">{s.vpos} · {vp.desc}</div>
-              </div>
-            </div>
-            <div className="pf-p2-bars">
-              {[["VPIP",vp.vpip,"#34D8FF",100],["PFR",vp.pfr,"#00E889",100],["AGG",vp.agg,"#FF8A3D",5]].map(([l,v,c,max])=>(
-                <div key={l} className="pf-p2-bar">
-                  <span className="k">{l}</span>
-                  <div className="tr"><i style={{width:`${Math.min(100,v/max*100)}%`,background:c}}/></div>
-                  <span className="v" style={{color:c}}>{l==="AGG"?v:v+"%"}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* SOLUTION / ANALYSE */}
+    /* Section Stratégie : verdict, provenance, barre de fréquences empilée,
+       lignes d'action, puis la range indicative (préflop seulement). */
+    const renderStrategySection=()=>(
         <section className="pf-p2-sec">
-          <div className="pf-p2-h">{inFh?`ANALYSE — ${fhCur.street.toUpperCase()}`:(isGto?"ANALYSE GTO":"ANALYSE")}</div>
+          <div className="pf-p2-h">{inFh?`ANALYSE — ${fhCur.street.toUpperCase()}`:(isGto?"STRATÉGIE GTO":"STRATÉGIE")}</div>
           {inFh?(
             /* §P0-C : en Full Hand, l'analyse préflop n'a plus de sens — chaque
                décision est évaluée sous la table (badge + bilan par street). */
@@ -9283,6 +9029,12 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
                   </div>
                 );
               })()}
+              {/* Barre empilée : la stratégie entière en un coup d'œil. */}
+              <div className="pf27-freqstack" role="img" aria-label={actRows.map(r=>`${r.a.l} ${r.freq}%`).join(", ")}>
+                {actRows.filter(r=>r.freq>0).map(r=>(
+                  <i key={r.i} className={r.chosen?"chosen":undefined} style={{flex:r.freq,background:barCol(r.a)}} title={`${r.a.l} ${r.freq}%`}/>
+                ))}
+              </div>
               <div className="pf-p2-actlist">
                 {actRows.map(r=>(
                   <div key={r.i} className={`pf-p2-actrow${r.best?" best":""}${r.chosen?" chosen":""}`}>
@@ -9293,17 +9045,65 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
                   </div>
                 ))}
               </div>
-              {best&&<div className="pf-p2-optimal">EV optimale <b>+{fmtNum(bestEv,2)}bb</b></div>}
+              {best&&<div className="pf-p2-optimal">EV optimale <b>{bestEv>=0?"+":""}{fmtNum(bestEv,2)}bb</b></div>}
               {/* §18 — même remarque « Style Hero » que le panneau 1T. */}
               {(()=>{const n=heroStyleCoachNote(f.heroStyle||"GTO",s);if(!n)return null;return(
                 <div style={{marginTop:6,padding:"6px 9px",borderRadius:7,background:`${n.col}12`,border:`1px solid ${n.col}3a`,fontFamily:"'Inter',sans-serif",fontSize:9.5,color:n.col,lineHeight:1.6}}>
                   🎭 <b>Style {f.heroStyle||"GTO"}</b> — {n.text}
                 </div>
               );})()}
+              {isPreflopNow&&(
+                <div className="pf27-mx-wrap">
+                  <div className="pf27-mx-head">
+                    <span>Range {s.hpos} · {matrixNode.label}</span>
+                    <span className="pf27-mx-src" title="Chart heuristique de référence, pas une sortie de solveur.">≈ indicative</span>
+                  </div>
+                  <StrategyMatrix pos={s.hpos} action={matrixNode.action} stackBB={stackN} hand={s.hand}/>
+                  <div className="pf27-mx-legend"><i style={{background:"var(--pf27-raise)"}}/>Raise<i style={{background:"var(--pf27-call)"}}/>Call<i style={{background:"var(--pf27-fold-cell)"}}/>Fold</div>
+                </div>
+              )}
               <button className="pf-p2-ranges" onClick={()=>setMtRangePopup({heroPos:s.hpos,vilPos:s.vpos,heroAction:best?.id?.toLowerCase()||"open",stackBB:stackN})}>🃏 Voir les ranges GTO</button>
             </>
           )}
         </section>
+    );
+    return(
+      <div className="pf-p2">
+        <div className="pf27-p2-scroll">
+        {/* Bandeau chips : contexte */}
+        <div className="pf-p2-chips">
+          <span className="pf-p2-chip"><b>↑</b>{s.hpos}</span>
+          <span className="pf-p2-chip">{roundBb(stackN)}bb</span>
+          <span className="pf-p2-chip">SPR {spr}</span>
+          <span className="pf-p2-chip" style={{color:isGto?"#34D8FF":"#FF8A3D",borderColor:isGto?"#1a4a66":"#5a3a1a"}}>{isGto?"GTO":"Exploit"}</span>
+          <span className="pf-p2-chip" style={{marginLeft:"auto",color:diffCol,borderColor:"transparent",background:"transparent",fontWeight:700}}>● {diffLbl}</span>
+        </div>
+
+        {/* STRATÉGIE — en tête de panneau (2027) : c'est ce qu'on vient lire. */}
+        {renderStrategySection()}
+
+        {/* VILLAIN IA */}
+        {vp&&(
+          <section className="pf-p2-sec">
+            <div className="pf-p2-h">VILLAIN IA</div>
+            <div className="pf-p2-vil">
+              <div className="pf-p2-vil-ava" style={{borderColor:vp.col+"88",boxShadow:`0 0 16px ${vp.col}44`,background:`${vp.col}18`}}>{vp.ico||"🤖"}</div>
+              <div style={{minWidth:0,flex:1}}>
+                <div className="pf-p2-vil-name" style={{color:vp.col}}>{s.vtype}</div>
+                <div className="pf-p2-vil-sub">{s.vpos} · {vp.desc}</div>
+              </div>
+            </div>
+            <div className="pf-p2-bars">
+              {[["VPIP",vp.vpip,"#34D8FF",100],["PFR",vp.pfr,"#00E889",100],["AGG",vp.agg,"#FF8A3D",5]].map(([l,v,c,max])=>(
+                <div key={l} className="pf-p2-bar">
+                  <span className="k">{l}</span>
+                  <div className="tr"><i style={{width:`${Math.min(100,v/max*100)}%`,background:c}}/></div>
+                  <span className="v" style={{color:c}}>{l==="AGG"?v:v+"%"}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* HISTORIQUE */}
         <section className="pf-p2-sec">
@@ -9320,6 +9120,7 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
           </div>
         </section>
 
+        </div>{/* fin de la zone défilante (2027) : seules les sections du haut défilent */}
         {/* ── PIED DE PANNEAU ÉPINGLÉ (C14) ────────────────────────────────
             La TIMELINE portait à elle seule `margin-top:auto; position:sticky;
             bottom:0`. À 1366×768, quand le panneau déborde, elle restait
@@ -9382,7 +9183,9 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
 
 
   return(
-    <div style={{display:"flex",flex:1,overflow:"hidden",flexDirection:"column"}}>
+    <div className="pf27" style={{display:"flex",flex:1,overflow:"hidden",flexDirection:"column"}}>
+      {/* Trainer 2027 : couche visuelle unique, injectée APRÈS les feuilles de l'app. */}
+      <style>{PF27_CSS}</style>
       {/* Barre filtres mobile — visible uniquement HORS session (la Zone 1 prend le relais) */}
       {!sessionActive&&(
         <div className="mob-filter-bar">
@@ -9914,14 +9717,8 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
               <span aria-hidden="true">⚙</span> Session
             </button>
             {/* Mode badge */}
-            <div style={{
-              display:"flex",alignItems:"center",gap:5,padding:"3px 10px",borderRadius:20,
-              background:trainerMode==="gto"?"rgba(52,216,255,.1)":"rgba(255,138,61,.1)",
-              border:`1px solid ${trainerMode==="gto"?"rgba(52,216,255,.3)":"rgba(255,138,61,.3)"}`,
-              fontFamily:"'Space Grotesk',sans-serif",fontSize:9,fontWeight:700,
-              color:trainerMode==="gto"?"#34D8FF":"#FF8A3D",
-            }}>
-              {trainerMode==="gto"?"🎯 Mode GTO":"🦈 Mode Exploit"}
+            <div className={`pf27-pill ${trainerMode==="gto"?"gto":"exploit"}`}>
+              {trainerMode==="gto"?"Mode GTO":"Mode Exploit"}
               {trainerMode==="exploit"&&<span style={{fontFamily:"'Inter',sans-serif",fontSize:8,opacity:.8}}>· {PLATFORM_PROFILES[platform]?.flag} {PLATFORM_PROFILES[platform]?.name}</span>}
             </div>
             {/* Solution toggle — MANDATORY */}
@@ -9946,25 +9743,17 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
                 )}
               </div>
             )}
-            {/* Progression */}
-            <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:9.5,color:T.text4}}>
-              {idx+1}/{smode===999?"∞":smode}
+            {/* Progression — compteur + piste (2027) */}
+            <div className="pf27-prog" title="Progression de la session">
+              <span className="pf27-prog-n">{idx+1}/{smode===999?"∞":smode}</span>
+              {smode!==999&&<span className="pf27-prog-track"><i style={{width:`${Math.min(100,(idx/Math.max(1,smode))*100)}%`}}/></span>}
             </div>
             {/* Coach AI — dans la barre, à gauche d'Arrêter (maquette v2, tous modes) */}
             {onGoCoach&&(
-              <button onClick={onGoCoach} className="pf-mt-coach-btn" style={{
-                marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:6,padding:"6px 16px",borderRadius:20,fontSize:11,
-                fontFamily:"'Space Grotesk',sans-serif",fontWeight:700,cursor:"pointer",minWidth:118,justifyContent:"center",
-                border:"1px solid rgba(120,90,255,.5)",background:"linear-gradient(135deg,#1F8BFF,#7c3cff)",color:"#fff",
-                boxShadow:"0 2px 12px rgba(80,120,255,.35)",transition:"all .2s",
-              }}>🧠 Coach AI</button>
+              <button onClick={onGoCoach} className="pf-mt-coach-btn pf27-coach" style={{marginLeft:"auto"}}>Coach AI</button>
             )}
             {/* Bouton Arrêter */}
-            <button onClick={stopSession} style={{
-              marginLeft:onGoCoach?0:"auto",padding:"4px 14px",borderRadius:20,fontSize:10,fontFamily:"'Inter',sans-serif",fontWeight:700,cursor:"pointer",
-              border:"1px solid rgba(255,69,96,.45)",background:"rgba(255,69,96,.1)",
-              color:T.red,transition:"all .2s",
-            }}>⏹ Arrêter</button>
+            <button onClick={stopSession} className="pf27-stop" style={{marginLeft:onGoCoach?0:"auto"}}>Arrêter</button>
           </div>
         )}
         {!started&&!done&&(
