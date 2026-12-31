@@ -92,14 +92,14 @@
 .pf27 .tb-seat{position:static!important;}
 
 .pf27 .tb-felt{
-  background:radial-gradient(ellipse at 50% 45%,#1C3B40 0%,#152C31 55%,#0F2126 100%);
+  background:radial-gradient(ellipse at 50% 45%,#1D3E43 0%,#162F34 55%,#102328 100%);
   border:2px solid #35504F;
   box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-line-2),0 14px 30px rgba(0,0,0,.45);
   transition:box-shadow .2s;
 }
 .pf27 .tb-felt.pf27-turn{box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-accent-line),0 14px 30px rgba(0,0,0,.45);}
 .pf27 .tb-felt.pf27-err{box-shadow:0 0 0 5px #0D1118,0 0 0 7px var(--pf27-bet),0 14px 30px rgba(0,0,0,.45);}
-.pf27 .tb-line{position:absolute;inset:5%;border:1px solid rgba(255,255,255,.055);border-radius:inherit;}
+.pf27 .tb-line{position:absolute;inset:14px;border:1px solid rgba(255,255,255,.055);border-radius:inherit;}
 
 /* Pot et board */
 .pf27 .tb-pot{display:flex;align-items:center;justify-content:center;color:var(--pf27-tx);z-index:2;white-space:nowrap;}
@@ -110,18 +110,36 @@
 .pf27 .tb-board{display:flex;z-index:2;}
 .pf27 .tb-vide{border-radius:7%/5%;border:1px dashed rgba(255,255,255,.1);box-sizing:border-box;flex:none;}
 
-/* Cartes : couleur pleine de l'enseigne, valeur énorme, lisible en 4T. */
+/* Cartes : fond profond de l'enseigne, filet intérieur, index en coin et motif
+   dessiné. En petit (.tb-mini) il ne reste que la valeur et l'enseigne. */
 .pf27 .tb-card{
-  position:relative;flex:none;box-sizing:border-box;overflow:hidden;border-radius:calc(var(--cw)*.11);
-  background:linear-gradient(160deg,color-mix(in srgb,var(--suit) 66%,#0B111B),color-mix(in srgb,var(--suit) 44%,#0B111B));
-  border:1px solid color-mix(in srgb,var(--suit) 75%,#fff);
-  box-shadow:0 2px 6px rgba(0,0,0,.45);color:#fff;animation:tbDeal .2s ease-out both;
+  position:relative;flex:none;box-sizing:border-box;overflow:hidden;border-radius:calc(var(--cw)*.1);
+  background:
+    radial-gradient(120% 80% at 20% 0%,rgba(255,255,255,.16),transparent 60%),
+    linear-gradient(165deg,color-mix(in srgb,var(--suit) 58%,#0C121C),color-mix(in srgb,var(--suit) 30%,#0A0F18));
+  border:1px solid color-mix(in srgb,var(--suit) 70%,#fff);
+  box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 3px 8px rgba(0,0,0,.5);color:#fff;animation:tbDeal .2s ease-out both;
 }
-.pf27 .tb-card b{position:absolute;left:9%;top:5%;font:800 calc(var(--cw)*.62)/1 'Space Grotesk',sans-serif;letter-spacing:-.06em;}
-.pf27 .tb-card i{position:absolute;right:9%;bottom:5%;font:400 calc(var(--cw)*.56)/1 'Segoe UI Symbol','Noto Sans Symbols 2',sans-serif;}
+.pf27 .tb-fine::after{
+  content:"";position:absolute;inset:calc(var(--cw)*.055);border-radius:calc(var(--cw)*.06);
+  border:1px solid color-mix(in srgb,var(--suit) 45%,rgba(255,255,255,.35));opacity:.45;pointer-events:none;
+}
+.pf27 .tb-card b{position:absolute;left:12%;top:8%;font:700 calc(var(--cw)*.46)/1 'Space Grotesk',sans-serif;letter-spacing:-.04em;}
+.pf27 .tb-card b.dix{letter-spacing:.02em;font-size:calc(var(--cw)*.42);}
+.pf27 .tb-card svg{position:absolute;fill:currentColor;}
+.pf27 .tb-pip{left:13%;top:43%;width:calc(var(--cw)*.22);height:calc(var(--cw)*.22);}
+.pf27 .tb-motif{right:12%;bottom:9%;width:calc(var(--cw)*.5);height:calc(var(--cw)*.5);color:color-mix(in srgb,var(--suit) 35%,#fff);filter:drop-shadow(0 1px 1px rgba(0,0,0,.35));}
+.pf27 .tb-mini b{left:9%;top:5%;font-weight:800;font-size:calc(var(--cw)*.6);}
+.pf27 .tb-mini b.dix{font-size:calc(var(--cw)*.5);letter-spacing:0;}
+.pf27 .tb-mini .tb-motif{right:9%;bottom:7%;color:#fff;filter:none;}
 .pf27 .tb-back{
-  background:repeating-linear-gradient(45deg,#1D4B66 0 3px,#173E56 3px 6px);
-  border:1px solid #6FA6C0;box-shadow:inset 0 0 0 calc(var(--cw)*.07) #12303F,0 2px 5px rgba(0,0,0,.4);
+  background:
+    radial-gradient(circle at 50% 50%,#7FC4DE 0 7%,transparent 8%),
+    radial-gradient(circle at 50% 50%,#12303F 0 17%,#4E8CA8 18% 21%,transparent 22%),
+    repeating-linear-gradient(45deg,rgba(127,196,222,.2) 0 1px,transparent 1px 5px),
+    repeating-linear-gradient(-45deg,rgba(127,196,222,.2) 0 1px,transparent 1px 5px),
+    linear-gradient(165deg,#1C4C67,#123245);
+  border:1px solid #6FA6C0;box-shadow:inset 0 0 0 calc(var(--cw)*.06) #12303F,inset 0 0 0 calc(var(--cw)*.06 + 1px) rgba(127,196,222,.4),0 3px 7px rgba(0,0,0,.45);
 }
 
 /* Sièges */

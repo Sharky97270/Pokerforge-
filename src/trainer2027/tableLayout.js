@@ -47,13 +47,20 @@ const HAUTE = {
   9: [["L", .76], ["L", .53], ["L", .27], ["T", .22], ["T", .78], ["R", .27], ["R", .53], ["R", .76]],
 };
 
+/* Plafond des cartes : une part de la hauteur de la table, pour qu'elles ne la
+   dominent jamais, avec un plancher de lisibilité dans les petites tuiles. */
+const plafonds = h => {
+  const hero = Math.max(48, Math.min(84, h * .19), Math.min(120, h * .13));
+  return { hero, board: Math.max(40, hero * .8), dos: Math.max(42, hero * .5) };
+};
+
 /* Tailles des objets pour une échelle `s`. Le texte a un plancher : en dessous
    de 9 px il ne se lit plus, et c'est alors le reste qui rétrécit. */
-function tailles(s, fHero, fBoard, avatar) {
+function tailles(s, fHero, fBoard, avatar, max) {
   const fs = Math.max(9, 13 * s);
   const av = avatar ? Math.max(16, 36 * s) : 0;
-  const cw = Math.max(14, 36 * s);
-  const hw = 74 * s * fHero, bw = 58 * s * fBoard;
+  const cw = Math.min(max.dos, Math.max(14, 36 * s));
+  const hw = Math.min(max.hero, 74 * s * fHero), bw = Math.min(max.board, 58 * s * fBoard);
   const potFs = Math.max(10, 17 * s);
   return {
     s, fs, av, potFs,
@@ -108,8 +115,8 @@ function candidatsMise(b, bord, k, felt) {
   return [cote[0](cy - h / 2), cote[1](mi), cote[0](b.pod.y + b.pod.h / 2 - h / 2), cote[0](u.y), cote[0](u.y + u.h - h), dessus(d), dessous(d), dessus(0), dessous(0)];
 }
 
-function essai({ w, h, places, heroSlot, s, fHero, fBoard, variante, aspect, avatar }) {
-  const k = tailles(s, fHero, fBoard, avatar);
+function essai({ w, h, places, heroSlot, s, fHero, fBoard, variante, aspect, avatar, soigne }) {
+  const k = tailles(s, fHero, fBoard, avatar, plafonds(h));
   const mx = k.podW * .3 + 2, my = k.podH / 2 + 2;
   let fw = w - 2 * mx, fh = h - 2 * my;
   if (fw <= 0 || fh <= 0) return null;
@@ -143,6 +150,9 @@ function essai({ w, h, places, heroSlot, s, fHero, fBoard, variante, aspect, ava
     jeu / 2, Math.max(0, jeu - reserve), Math.min(jeu, reserve), 0, jeu,
   ].map(v => Math.round(v)))].filter(v => v <= jeu + .5);
 
+  /* En recherche d'échelle la première solution suffit ; au rendu final
+     (`soigne`) on garde celle où les mises sont le plus devant leur joueur. */
+  let choix = null;
   for (const d of departs) {
     const y = haut + Math.min(d, jeu);
     const pot = rect(cx - k.potW / 2, y, k.potW, k.potH);
@@ -153,7 +163,8 @@ function essai({ w, h, places, heroSlot, s, fHero, fBoard, variante, aspect, ava
     const dist = (r, i) => Math.min(ecart(r, enveloppes[i][0]), ecart(r, enveloppes[i][1]));
     /* Une mise n'est acceptée que si elle est nettement plus près de son
        joueur que de tout autre : on doit savoir à qui elle est. */
-    const options = blocs.map((b, i) => candidatsMise(b, places[i][0], k, felt).filter(r => {
+    const naturel = blocs.map((b, i) => candidatsMise(b, places[i][0], k, felt));
+    const options = naturel.map((c, i) => c.filter(r => {
       if (!dedans(r) || obstacles.some(o => overlaps(o, r, 2))) return false;
       const moi = dist(r, i);
       return blocs.every((_, j) => j === i || dist(r, j) > moi * 1.3);
@@ -173,9 +184,12 @@ function essai({ w, h, places, heroSlot, s, fHero, fBoard, variante, aspect, ava
       return false;
     };
     if (!pose(0)) continue;
-    return { k, felt, pot, board, slots: blocs.map((b, i) => ({ ...b, bet: mises[i], bord: places[i][0] })) };
+    const out = { k, felt, pot, board, slots: blocs.map((b, i) => ({ ...b, bet: mises[i], bord: places[i][0] })) };
+    if (!soigne) return out;
+    const cout = mises.reduce((t, r, i) => t + naturel[i].indexOf(r), 0);
+    if (!choix || cout < choix.cout) choix = { cout, out };
   }
-  return null;
+  return choix && choix.out;
 }
 
 const cache = new Map();
@@ -194,7 +208,9 @@ export function computeTableLayout({ w, h, n = 6, heroSlot = 0 } = {}) {
   let best = null;
   for (const [format, table] of [["large", LARGE], ["haute", HAUTE]]) {
     const places = [["B", .5], ...table[n]];
-    const aspect = format === "large" ? { max: 3.1, maxH: 1 } : { max: 1.35, maxH: w < 300 ? 2.4 : 1.75 };
+    /* Une table, pas un couloir : au plus 2,45 fois plus large que haute. Seule
+       une tuile très basse (4T) garde toute sa largeur, sinon rien n'y tient. */
+    const aspect = format === "large" ? { max: h < 260 ? 3.1 : 2.45, maxH: 1 } : { max: 1.35, maxH: w < 300 ? 2.4 : 1.75 };
     /* Le portrait ne cède sa place que dans une tuile vraiment étroite. */
     for (const avatar of w < 300 || h < 170 ? [true, false] : [true]) for (const variante of heroSlot === 0 ? ["pile", "cote"] : ["pile"]) {
       const base = { w, h, places, heroSlot, variante, aspect, avatar };
@@ -203,9 +219,10 @@ export function computeTableLayout({ w, h, n = 6, heroSlot = 0 } = {}) {
       if (!r) continue;
       for (let bouge = true; bouge;) {
         bouge = false;
-        if (r.k.bw < 84) { const e = essai({ ...base, s, fHero, fBoard: fBoard * 1.05 }); if (e) { r = e; fBoard *= 1.05; bouge = true; } }
-        if (r.k.hw < 104 && r.k.hw < r.k.bw * 1.4) { const e = essai({ ...base, s, fHero: fHero * 1.05, fBoard }); if (e) { r = e; fHero *= 1.05; bouge = true; } }
+        if (r.k.bw < plafonds(h).board - .5) { const e = essai({ ...base, s, fHero, fBoard: fBoard * 1.05 }); if (e) { r = e; fBoard *= 1.05; bouge = true; } }
+        if (r.k.hw < plafonds(h).hero - .5 && r.k.hw < r.k.bw * 1.4) { const e = essai({ ...base, s, fHero: fHero * 1.05, fBoard }); if (e) { r = e; fHero *= 1.05; bouge = true; } }
       }
+      r = essai({ ...base, s, fHero, fBoard, soigne: true }) || r;
       const score = r.k.hw + 1.6 * r.k.bw + r.k.cw + 14 * Math.min(1.1, r.k.s) + (variante === "pile" ? 4 : 0) + (avatar ? 6 : 0);
       if (!best || score > best.score) best = { score, format, variante, ...r };
     }
@@ -215,6 +232,9 @@ export function computeTableLayout({ w, h, n = 6, heroSlot = 0 } = {}) {
   cache.set(cle, out);
   return out;
 }
+
+/** Arrondi du feutre : des coins francs et de vrais bords droits. */
+export const feltRadius = felt => Math.min(felt.w, felt.h) * .3;
 
 /** Tous les rectangles réservés, nommés : pour les tests et l'audit. */
 export function layoutRects(l) {
