@@ -22,7 +22,7 @@ import { finalizeTrainingSpots } from "../spotSchema.js";
 import { createSpotRecoveryManager, RECOVERY_STATUS } from "../spotRecovery.js";
 import { orchestrateTrainingRequest, describeUnderstanding } from "../aiTrainingOrchestrator.js";
 import { createAnimationQueue } from "../immersionEngine.js";
-import { CINE, cineDuration, collectTotalMs, collectContributions, projectDisplayedPot, streetRankFromBoard } from "../trainerBetCinematics.js";
+import { CINE, cineDuration, collectTotalMs, collectContributions, streetRankFromBoard } from "../trainerBetCinematics.js";
 import { preflopPot, carriedLineForPostflopSpot } from "../potAccounting.js";
 import { attachPreflopLine, buildPreflopLine, paintedPreflopAmounts, paintedPreflopTotal, blindOf as preflopBlindOf } from "../preflopLine.js";
 import { createFullHand, applyAction as fhApplyAction, playVillain as fhPlayVillain, amountToCall as fhAmountToCall, defaultVillainPolicy, raiseBounds as fhRaiseBounds, stackOf as fhStackOf, legalActions as fhLegalActions } from "../fullHandEngine.js";
@@ -2358,6 +2358,9 @@ function buildSpotContext(spot){
    réutilise d'une main à l'autre, et une largeur différente (fenêtre
    redimensionnée, panneau replié) a sa propre entrée, donc sa propre mesure. */
 const RESERVE_ACTIONS_PAR_LARGEUR=new Map();
+/* Dernière réserve posée : la table suivante la prend dès sa première image. */
+let derniereReserveActions=0;
+const AUCUN_JETON=[];
 
 function trainerExtraPlayers(spot){
   const raw=[
@@ -2602,71 +2605,6 @@ function saveTrainerHandAction(entry){
     localStorage.setItem("pf_trainer_hand_history",JSON.stringify([...prev,entry].slice(-400)));
   }catch{}
 }
-/* ── LE POT AFFICHE SUIT LES JETONS, IL NE LES PRECEDE PAS (§12/§26) ───────
-   Le moteur encaisse tout de suite — c'est lui la verite, et le SPR comme les
-   cotes du pot doivent continuer a le lire. Ce qui change, c'est le NOMBRE
-   PEINT : il reste sur la valeur d'avant tant que les jetons n'ont pas
-   rejoint le centre. Sans ca l'animation ne raconte rien, elle commente un
-   resultat deja annonce (defaut mesure : `setPotWithDelta` ecrivait la valeur
-   finale de facon synchrone, puis lancait un « +X » decoratif).
-
-   Une BAISSE du pot n'est jamais une collecte : c'est un changement de spot ou
-   de main. On resynchronise alors sans animer, sinon l'affichage resterait sur
-   le pot de la main precedente.
-
-   ── LE BALAYAGE DE JETONS N'EST PAS CHAQUE HAUSSE DU POT (§27) ────────────
-   Dans un coup complet, le moteur encaisse CHAQUE mise tout de suite (pas
-   seulement à la clôture de street) : `enginePot` monte donc à chaque action,
-   pas seulement quand la street change. Faire voler un tas de jetons à
-   CHAQUE hausse animait la première mise d'Hero, puis celle du vilain,
-   longtemps avant que la street ne change visuellement — mesuré,
-   `trainer-cine-audit.mjs` : premier envol à 118ms, transition de street à
-   2678ms, 2,5s plus tard, rien ne volait plus dans la fenêtre de ±700ms que
-   l'audit regarde autour de la transition. Le NOMBRE peint, lui, doit rester
-   fidèle à chaque mise (c'est ce que §12/§26 ci-dessus protège) ; seul le
-   BALAYAGE visuel (`CollectChips`) doit attendre que la street se clôture
-   réellement. `roundKey` permet de distinguer les deux : une hausse qui ne
-   fait pas avancer `roundKey` met à jour le nombre sans armer le balayage.
-   Ce n'est volontairement PAS le libellé de street : la clôture de la river
-   (dernier tour, pas de street suivante) ne change aucun libellé — l'appelant
-   passe donc un compteur qui avance à CHAQUE clôture de tour, y compris
-   celle-là (cf. `fhCollectGen`). */
-function useDisplayedPot(enginePot,numTables=1,roundKey=null){
-  const [display,setDisplay]=useState(enginePot);
-  const [collect,setCollect]=useState(null);
-  const prev=useRef(enginePot);
-  const prevRound=useRef(roundKey);
-  const timer=useRef(null);
-  useEffect(()=>{
-    const before=prev.current;
-    prev.current=enginePot;
-    const roundBefore=prevRound.current;
-    prevRound.current=roundKey;
-    if(enginePot===before)return;
-    if(!(enginePot>before)){
-      if(timer.current)clearTimeout(timer.current);
-      setCollect(null);setDisplay(enginePot);
-      return;
-    }
-    // `roundKey==null` : appelant qui ne suit pas les tours (mode Spot, où
-    // chaque décision n'a qu'une seule mise) — balayage à chaque hausse, comme
-    // avant. `roundKey` fourni : seul un tour qui vient de se clôturer arme
-    // le balayage.
-    const sweep=roundKey==null||roundKey!==roundBefore;
-    const duree=collectTotalMs(numTables);
-    const now=(typeof performance!=="undefined"?performance.now():Date.now());
-    setCollect({startedAt:now,landsAt:now+duree,potBefore:before,sweep});
-    if(timer.current)clearTimeout(timer.current);
-    timer.current=setTimeout(()=>{setDisplay(enginePot);setCollect(null);},duree);
-  },[enginePot,numTables,roundKey]);
-  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);
-  // La projection reste la reference : si le minuteur saute (demontage, onglet
-  // masque), l'affichage retombe sur le moteur au lieu de se figer.
-  return [projectDisplayedPot(enginePot,collect,collect?collect.landsAt-1:0),!!collect&&collect.sweep,collect];
-}
-
-
-
 /* ── Analyse post-main (Full Hand) — estimation heuristique par street ──
    Pas de solution GTO multi-street exacte : grading basé sur l'agressivité,
    le profil vilain et le résultat (clairement signalé « estimation » dans l'UI). */
@@ -2819,14 +2757,22 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   // Full-hand states (intégrés dans le felt)
   const[fhBoardRef,setFhBoardRef]=useState([]);
   const[fhStreet,setFhStreet]=useState("flop");
-  /* Compteur de CLÔTURE DE TOUR, distinct de `fhStreet` : `fhStreet` ne change
-     pas quand le tour qui se clôt est celui de la river (il n'y a pas de
-     street après), donc l'appel qui ferme la river — et fait réellement
-     grossir le pot juste avant l'abattage — ne changeait pas `streetKey` et ne
-     déclenchait aucun balayage. Ce compteur avance à CHAQUE clôture de tour
-     (changement de street OU passage à `done`), c'est lui que lit
-     `useDisplayedPot`. */
-  const[fhCollectGen,setFhCollectGen]=useState(0);
+  /* Mises en route vers le pot. Armé à la CLÔTURE d'un tour seulement (street
+     suivante, ou fin du coup), dans le même rendu que le nouvel état. */
+  const[ramassage,setRamassage]=useState(null);
+  const ramassageTimer=useRef(null);
+  useEffect(()=>()=>clearTimeout(ramassageTimer.current),[]);
+  function ramasserMises(parSiege){
+    const chips=collectContributions(parSiege);
+    if(!chips.length)return;
+    clearTimeout(ramassageTimer.current);
+    // `id` : deux ramassages rapprochés sont deux animations, pas une seule.
+    setRamassage(r=>({id:(r?.id||0)+1,spotId:spot.id,chips}));
+    /* La table signale l'arrivée du dernier jeton (`onCollected`). Une minuterie
+       calée sur la durée le coupait en route dès que l'animation démarrait en
+       retard ; elle ne reste qu'en secours, si l'onglet ne peint pas. */
+    ramassageTimer.current=setTimeout(()=>setRamassage(null),2000);
+  }
   const[fhPhase,setFhPhase]=useState("hero");
   const[fhActs,setFhActs]=useState([]);
   const[fhPot,setFhPot]=useState(0);
@@ -2850,15 +2796,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   // État autoritatif du moteur de main complète (fullHandEngine). Les states fh*
   // ci-dessus en sont la projection pour le rendu.
   const fhStateRef=useRef(null);
-  /* ── CE QUI VOLE VERS LE POT À LA CLÔTURE D'UNE STREET (§27) ───────────────
-     Le moteur remet l'engagement de chaque siège à 0 dans le MÊME pas que le
-     changement de street (`closeStreet`, fullHandEngine.js) : au moment où
-     `fhSync` voit la nouvelle street, l'engagement déjà peint est celui de
-     cette nouvelle street (zéro), pas celui qu'on veut animer. On le capture
-     donc ICI, juste avant que `fhStateRef` ne soit écrasé par le nouvel état —
-     c'est le DERNIER instant où il porte encore l'argent de la street qui se
-     clôt. */
-  const fhLastStreetContribRef=useRef(null);
   /* ── QUEL SIÈGE EST QUEL JOUEUR DU MOTEUR ──────────────────────────────
      Le rendu traduisait la position en identifiant avec un ternaire figé
      (`p===hpos?"hero":p===vpos?"villain":"_"`) : tout siège supplémentaire
@@ -2878,17 +2815,9 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   /* Engagement de street d'un siège, lu au moteur. */
   const fhContribOf=p=>{
     const id=fhIdForPos(p);
-    if(!id)return 0;
+    // Coup terminé : les mises sont au pot, elles ne reviennent pas devant les sièges.
+    if(!id||fhStateRef.current?.done)return 0;
     return roundBb((fhStateRef.current?.seatContrib||fhStateRef.current?.contrib||{})[id]||0);
-  };
-  /* Ce qu'un siège venait d'engager sur la street qui vient de se clore —
-     seule source correcte pour le balayage vers le pot (cf. fhLastStreetContribRef
-     ci-dessus : au moment où on en a besoin, le moteur a déjà remis `contrib`
-     à zéro). */
-  const fhLastContribOf=p=>{
-    const id=fhIdForPos(p);
-    if(!id)return 0;
-    return roundBb((fhLastStreetContribRef.current?.contrib||{})[id]||0);
   };
   // Board visible = board progressif du moteur (flop 3 · turn 4 · river 5).
   const fhVisBoard=fhBoardRef;
@@ -3060,7 +2989,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
      La réserve vit dans `RESERVE_ACTIONS_PAR_LARGEUR`, au niveau du module : la
      table est remontée à chaque main, un état local repartirait de zéro. */
   const actionsUnderRef=useRef(null);
-  const[reserveActionsPx,setReserveActionsPx]=useState(0);
+  const[reserveActionsPx,setReserveActionsPx]=useState(derniereReserveActions);
   useLayoutEffect(()=>{
     const el=actionsUnderRef.current;
     if(!el)return;
@@ -3069,8 +2998,11 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       if(!w)return;
       /* `scrollHeight` et non `getBoundingClientRect` : c'est la hauteur que le
          contenu RÉCLAME, celle qu'il faut réserver. */
-      const max=Math.max(RESERVE_ACTIONS_PAR_LARGEUR.get(w)||0,el.scrollHeight||0);
+      /* Le bilan de fin de coup s'adapte à la réserve, il ne l'agrandit pas. */
+      const bilan=el.querySelector(".pf-fh-bilan");
+      const max=Math.max(RESERVE_ACTIONS_PAR_LARGEUR.get(w)||0,bilan?0:el.scrollHeight||0);
       RESERVE_ACTIONS_PAR_LARGEUR.set(w,max);
+      derniereReserveActions=max;
       setReserveActionsPx(max);
     };
     mesure();
@@ -3655,16 +3587,13 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
        la river (pas de street suivante : seul `done` passe à vrai). Dans les
        deux cas, l'argent qui vient d'être engagé doit voler vers le pot. */
     const roundJustClosed=!!prevStreet&&(st.street!==prevStreet||(st.done&&!prevDone));
-    // Capturé AVANT l'écrasement : `fhStateRef.current` porte encore
-    // l'engagement de la street qui se clôt, jamais celui de la suivante.
-    if(roundJustClosed){
-      fhLastStreetContribRef.current={
-        street:prevStreet,
-        contrib:{...(fhStateRef.current?.seatContrib||fhStateRef.current?.contrib||{})},
-      };
-    }
     fhStateRef.current=st;
-    if(roundJustClosed)setFhCollectGen(g=>g+1);
+    /* Le moteur publie ce que chaque siège avait engagé au moment de clore le
+       tour, dernier call compris ; au terme du coup, l'engagement est encore là. */
+    if(roundJustClosed){
+      const engage=st.done?st.seatContrib:st.collected;
+      ramasserMises(Object.fromEntries(Object.entries(engage||{}).map(([id,v])=>[fhPosForId(id)||id,v])));
+    }
     // Cycle de feedback : à la nouvelle street, le badge de la street précédente
     // est nettoyé AVANT que la nouvelle carte s'installe (§ feedback temporaire).
     if(prevStreet&&st.street!==prevStreet){
@@ -3910,6 +3839,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     if(fhFeedbackTimer.current){clearTimeout(fhFeedbackTimer.current);fhFeedbackTimer.current=null;}
     fhStateRef.current=null; // force le prochain fhSync à ne pas croire à un changement de street
     fhSync(st);
+    // Le tour du spot se clôt ici : toutes ses mises, blindes mortes comprises, vont au pot.
+    ramasserMises({...streetContribRef.current,...Object.fromEntries(resolution.decisions.filter(d=>d.aPayer>0).map(d=>[d.pos,roundBb(d.to)]))});
     fhAdvanceVillain(); // si l'OOP est le Villain, il ouvre l'action
   }
 
@@ -4182,10 +4113,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     return raw>seatBlindPainted(p)+0.001?raw:0;
   };
   const seatShowsChips=(p)=>seatStreetChip(p)>0;
-  // Pendant la collecte (§27) le tas quitte son ancre — mais le marqueur de
-  // blinde ne revient pas pour autant : le siège a bien engagé, il n'est plus
-  // « en attente ».
-  const seatChipAmount=(p)=>collectingSeats.has(p)?0:seatStreetChip(p);
+  const seatChipAmount=seatStreetChip;
   const mainPotBb=roundBb(playingFull?fhPot:(currentPotBb||spot.pot||postedBlinds.SB+postedBlinds.BB));
   /* Le panneau de droite decrit UNE table : il doit lire l etat VIVANT de
      celle-ci, pas le spot d origine. `onFhState` n etait emis qu en coup
@@ -4194,28 +4122,10 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
      l ecran en 4T : panneau « Pot 13bb » quand les quatre tables affichaient
      36 / 6.7 / 17.3 / 1.5 — un pot qui n existait nulle part, et dont
      decoulaient les cotes du pot et le SPR lus par le joueur. */
-  /* mainPotBb reste la VERITE (SPR, cotes, solveur le lisent). `potAffiche` est
-     la projection visuelle : elle attend les jetons (§12/§26). */
-  const [potAffiche,potCollecting]=useDisplayedPot(mainPotBb,numTables,playingFull?fhCollectGen:null);
-  /* Ce qui part vers le pot pendant la collecte. En coup complet, le moteur
-     tient l'engagement de la street courante pour les deux joueurs : c'est la
-     source, pas une relecture du DOM. `potCollecting` n'est désormais vrai
-     qu'à une vraie clôture de street (cf. `useDisplayedPot`) — au moment où ce
-     memo tourne, le moteur a déjà remis l'engagement de street à 0 pour la
-     NOUVELLE street ; `fhContribOf` lirait donc des zéros. `fhLastContribOf`
-     lit l'instantané pris juste avant cette remise à zéro (cf.
-     `fhLastStreetContribRef`). */
-  const collectChips=useMemo(()=>{
-    if(!potCollecting)return [];
-    if(playingFull&&fhStateRef.current){
-      /* La collecte ne concernait que deux sièges nommés en dur : à trois
-         joueurs, la mise du troisième restait à son ancre pendant que les deux
-         autres partaient vers le pot. On collecte TOUS les sièges du moteur. */
-      const ordre=fhSeatMapRef.current?.ordre||[spot?.hpos,spot?.vpos].filter(Boolean);
-      return collectContributions(Object.fromEntries(ordre.map(p=>[p,fhLastContribOf(p)])));
-    }
-    return collectContributions(Object.fromEntries(seatOrder.map(p=>[p,(seatStates[p]||{}).invested||0])));
-  },[potCollecting,playingFull,spot?.hpos,spot?.vpos,seatOrder,seatStates]);
+  /* Le pot peint comprend les mises posées devant les sièges : il change avec
+     l'action, en même temps que le tas. Le ramassage de fin de tour déplace les
+     jetons sans changer le total. */
+  const collectChips=ramassage?.spotId===spot?.id?ramassage?.chips||AUCUN_JETON:AUCUN_JETON;
   /* Rang de street REELLEMENT peint. Il sert de garde anti-ghost-chips (§28) :
      un engagement releve au preflop n'a rien a faire sur une table qui montre
      deja un flop. Mesure avant correction : « UTG:call10bb » et « HJ:3-bet10bb »
@@ -4223,7 +4133,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   const visibleStreetRank=streetRankFromBoard(boardCount);
   const spotStreetRank=streetRankFromBoard((spot.board||[]).length);
   const spotChipsPerimes=!playingFull&&visibleStreetRank!==spotStreetRank;
-  const collectingSeats=useMemo(()=>new Set(collectChips.map(c=>c.pos)),[collectChips]);
   /* ── SIGNATURE DU SPOT, LISIBLE DEPUIS LE DOM (§37) ───────────────────────
      L'audit navigateur mesure « pot peint == somme des montants peints ». Quand
      l'égalité tombe, il faut savoir de QUEL spot il s'agit : sans ça on mesure
@@ -4412,8 +4321,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     return(
       <div className={`${zoneClass} tb-zone`} ref={ringScaleRef} data-pf-spot={spotProbe} data-pf-ledger={ledgerProbe} data-pf-fullhand={fullHandProbe}>
         <TrainerTable area={ringGeom?{w:ringGeom.areaW,h:ringGeom.areaH}:null} seats={seats}
-          board={playingFull?fhVisBoard:spot.board} boardKey={`b-${boardKey}`} pot={potAffiche} potPop={potAnim}
-          collect={collectChips} collectMs={cineDuration("chipTravel",numTables)+cineDuration("potCollect",numTables)}
+          board={playingFull?fhVisBoard:spot.board} boardKey={`b-${boardKey}`} pot={mainPotBb} potPop={potAnim}
+          collect={collectChips} collectMs={collectTotalMs(numTables)} collectId={ramassage?.id} onCollected={()=>setRamassage(r=>r===ramassage?null:r)}
           fmt={fmt} state={errorFlash?"pf27-err":phase==="hero"?"pf27-turn":""} theme={effChipTheme} sizeMode={chipSizeMode}
           onRange={numTables===1?()=>setRangePopup({heroPos:spot.hpos,vilPos:spot.vpos,heroAction:spot.acts[spot.ok]?.id?.toLowerCase()||"open",stackBB:parseFloat(spot.stack)||100}):null}/>
         {numTables===1&&onFocusToggle&&<div className={`focus-mode-btn${focusMode?" on":""}`} title={focusMode?"Quitter le focus":"Mode focus"} onClick={onFocusToggle}>{focusMode?"⊡":"⊠"}</div>}
@@ -5189,7 +5098,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         {playingFull&&fhPhase==="done"&&fhResult&&(()=>{
           const recap=fhBuildRecap(fhActs,spot,fhResult,fhReport);
           return(
-          <div style={{flexShrink:0,padding:fhC?"8px 8px 10px":"10px 14px 14px",background:"linear-gradient(180deg,#040B22,#030912)",borderTop:"1px solid rgba(52,216,255,.18)",maxHeight:fhC?"38vh":"46vh",overflowY:"auto"}}>
+          <div className="pf-fh-bilan" style={{flexShrink:0,boxSizing:"border-box",padding:fhC?"8px 8px 10px":isMobile?"10px 14px 14px":"8px 14px",background:"linear-gradient(180deg,#040B22,#030912)",borderTop:"1px solid rgba(52,216,255,.18)",maxHeight:fhC?"38vh":isMobile?"46vh":"calc(var(--pf-t1-actions-reserve,206px) - 12px)",overflowY:"auto"}}>
             {/* En-tête : verdict + score main */}
             {/* ── §14 — L ESSENTIEL NE SE MÉRITE PAS AU DÉFILEMENT ──────────
                 Mesuré en 4T : le bilan réclame 230 px pour 118 réservés à la
@@ -5214,11 +5123,11 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
                 apprendre : les lignes qui suivent portent déjà le nom de leur
                 street. Il reste en 1T, où la place existe. */}
             {!fhC&&<div style={{fontFamily:T.brand,fontSize:8.5,color:T.text4,letterSpacing:".12em",marginBottom:6,textAlign:"center"}}>ANALYSE PAR STREET <span style={{color:T.text4,opacity:.7}}>(≈ estimation)</span></div>}
-            <div style={{display:"flex",flexDirection:"column",gap:fhC?3:5,marginBottom:fhC?6:10}}>
+            <div style={{display:"grid",gridTemplateColumns:fhC||isMobile?"minmax(0,1fr)":`repeat(${Math.max(1,recap.streets.length)},minmax(0,1fr))`,gap:fhC?3:6,marginBottom:fhC?6:10}}>
               {recap.streets.map((st,i)=>(
-                <div key={i} style={{display:"flex",alignItems:"center",gap:fhC?6:8,padding:fhC?"3px 7px":"6px 9px",background:"rgba(255,255,255,.025)",border:`1px solid ${st.col}33`,borderLeft:`3px solid ${st.col}`,borderRadius:7}}>
-                  <span style={{fontFamily:T.brand,fontSize:fhC?9.5:9,fontWeight:800,color:st.col,minWidth:40,letterSpacing:".06em"}}>{st.label}</span>
-                  <span style={{fontFamily:T.mono,fontSize:9.5,color:T.text2,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{st.line}{st.best&&<span style={{color:T.text4}}> · opt: {st.best}</span>}</span>
+                <div key={i} style={{display:"flex",flexWrap:fhC||isMobile?"nowrap":"wrap",alignItems:"center",gap:fhC?6:isMobile?8:"1px 8px",padding:fhC?"3px 7px":isMobile?"6px 9px":"4px 9px",background:"rgba(255,255,255,.025)",border:`1px solid ${st.col}33`,borderLeft:`3px solid ${st.col}`,borderRadius:7}}>
+                  <span style={{fontFamily:T.brand,fontSize:fhC?9.5:9,fontWeight:800,color:st.col,minWidth:40,marginRight:fhC||isMobile?0:"auto",letterSpacing:".06em"}}>{st.label}</span>
+                  <span style={{fontFamily:T.mono,fontSize:9.5,color:T.text2,...(fhC||isMobile?{flex:1}:{flex:"1 0 100%",order:1}),minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:fhC||isMobile?"nowrap":"normal"}}>{st.line}{st.best&&<span style={{color:T.text4}}> · opt: {st.best}</span>}</span>
                   {st.evTxt&&<span style={{fontFamily:T.mono,fontSize:fhC?9.5:8.5,fontWeight:700,color:st.col,whiteSpace:"nowrap"}}>{st.evTxt}</span>}
                   <span style={{fontFamily:T.stats,fontSize:fhC?9.5:8.5,fontWeight:700,color:st.col,whiteSpace:"nowrap"}}>{st.verdict}</span>
                 </div>

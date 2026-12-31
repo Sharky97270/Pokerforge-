@@ -6,11 +6,11 @@
    vérifiée que quand quelqu'un pense à regarder.
 
    Chaque bloc rejoue un défaut réellement constaté — mesures citées en
-   commentaire, relevées par scripts/trainer-cine-audit.mjs avant correction.
+   commentaire, relevées par trainer-cine-audit.mjs (retiré, voir git) avant correction.
    ═══════════════════════════════════════════════════════════════════════════ */
 import {
   CINE, CINE_SPEED, cineDuration, collectTotalMs, collectContributions,
-  buildCollectSequence, projectDisplayedPot, visibleStreetBets,
+  buildCollectSequence, visibleStreetBets,
   streetRankFromBoard, streetRankOf,
 } from "./src/trainerBetCinematics.js";
 import { trainerActionVisualFamily as actionVisualType, trainerIsAllInAction, trainerLabelSaysAllIn } from "./src/trainerActionEvent.js";
@@ -62,19 +62,6 @@ eq(collectContributions({}), [], "aucune contribution → aucune collecte");
   eq(seq[1].value, 76, "le pot d'arrivée du moteur prime sur la somme recalculée");
 }
 eq(buildCollectSequence({ streetCommitted: {}, potBefore: 12 }), [], "rien à collecter → aucune étape");
-
-/* ══ 4 — LA PROJECTION DU POT (§26) ═══════════════════════════════════════
-   Le visuel a le droit d'être en retard, jamais en avance, et jamais bloqué. */
-{
-  const collect = { startedAt: 1000, landsAt: 1480, potBefore: 4 };
-  eq(projectDisplayedPot(12, collect, 1000), 4, "au départ de la collecte, le pot affiche encore l'ancienne valeur");
-  eq(projectDisplayedPot(12, collect, 1479), 4, "juste avant l'arrivée : toujours l'ancienne");
-  eq(projectDisplayedPot(12, collect, 1480), 12, "à l'arrivée : la valeur du moteur");
-  eq(projectDisplayedPot(12, collect, 9999), 12, "bien après : la valeur du moteur");
-}
-eq(projectDisplayedPot(12, null, 0), 12, "sans collecte en cours, l'affichage suit le moteur");
-eq(projectDisplayedPot(12, { startedAt: NaN, landsAt: 5 }, 0), 12, "collecte incohérente → on ne bloque pas l'affichage");
-eq(projectDisplayedPot(12, { startedAt: 10, landsAt: 10, potBefore: 4 }, 10), 12, "collecte de durée nulle → pas de blocage");
 
 /* ══ 5 — PAS DE GHOST CHIPS (§28) ═════════════════════════════════════════
    Mesuré dans le navigateur AVANT correction : après que le board a changé,

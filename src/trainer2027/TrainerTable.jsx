@@ -103,8 +103,9 @@ function Mise({ s, r, k, fmt, theme, sizeMode }) {
 /**
  * @param seats  sièges dans l'ordre du jeu, le premier occupant la place du bas
  * @param collect [{pos, amount}] mises en route vers le pot
+ * @param onCollected appelé quand le dernier jeton est arrivé
  */
-export function TrainerTable({ area, seats, board = [], boardKey, pot, potPop, collect = [], collectMs = 500, fmt, state = "", theme, sizeMode, onRange }) {
+export function TrainerTable({ area, seats, board = [], boardKey, pot, potPop, collect = [], collectId, collectMs = 500, onCollected, fmt, state = "", theme, sizeMode, onRange }) {
   const heroSlot = Math.max(0, seats.findIndex(s => s.isHero));
   const fit = area ? fitTableLayout({ w: area.w, h: area.h, n: seats.length, heroSlot }) : null;
   if (!fit) return null;
@@ -112,7 +113,9 @@ export function TrainerTable({ area, seats, board = [], boardKey, pot, potPop, c
   const c = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
   /* Avant le flop la place du board est libre : le pot l'occupe, au centre. */
   const potR = board.length ? l.pot : { ...l.pot, y: l.board.y + l.board.h / 2 - l.pot.h / 2 };
-  const enRoute = new Set(collect.map(x => x.pos));
+  /* Seuls les jetons dessinés comptent : le dernier annonce la fin du trajet. */
+  const enVol = collect.map(x => ({ ...x, n: seats.findIndex(s => s.pos === x.pos) })).filter(x => x.n >= 0);
+  const enRoute = new Set(enVol.map(x => x.pos));
   return (
     <div className="tb-root" data-format={l.format} data-scale={k.s.toFixed(2)} style={{ width: l.w, height: l.h, transform: scale !== 1 ? `scale(${scale})` : undefined }}>
       <div className={`tb-felt${state ? ` ${state}` : ""}`} style={{ ...px(l.felt), borderRadius: feltRadius(l.felt) }}><span className="tb-line" /></div>
@@ -129,14 +132,12 @@ export function TrainerTable({ area, seats, board = [], boardKey, pot, potPop, c
       )}
 
       {seats.map((s, i) => <Siege key={s.pos} s={s} slot={l.slots[i]} k={k} onRange={onRange && (s.isHero || s.isVillain) ? onRange : null} />)}
-      {seats.map((s, i) => enRoute.has(s.pos) ? null : <Mise key={`m-${s.pos}`} s={s} r={l.slots[i].bet} k={k} fmt={fmt} theme={theme} sizeMode={sizeMode} />)}
+      {seats.map((s, i) => enRoute.has(s.pos) && !(s.bet?.amount > 0) ? null : <Mise key={`m-${s.pos}`} s={s} r={l.slots[i].bet} k={k} fmt={fmt} theme={theme} sizeMode={sizeMode} />)}
 
-      {collect.map((x, i) => {
-        const n = seats.findIndex(s => s.pos === x.pos);
-        if (n < 0) return null;
-        const r = l.slots[n].bet, a = c(r), b = c(potR);
+      {enVol.map((x, i) => {
+        const r = l.slots[x.n].bet, a = c(r), b = c(potR);
         return (
-          <div key={`c-${x.pos}`} className="tb-bet tb-collect" data-seat={x.pos}
+          <div key={`c-${collectId}-${x.pos}`} className="tb-bet tb-collect" data-seat={x.pos} data-collect={collectId} onAnimationEnd={i === enVol.length - 1 ? onCollected : undefined}
             style={{ ...px(r), fontSize: k.betFs, "--dx": `${b.x - a.x}px`, "--dy": `${b.y - a.y}px`, animationDuration: `${collectMs}ms`, animationDelay: `${i * 28}ms` }}>
             <Jeton size={k.betFs * 1.15} cols={couleurs(theme, x.amount)} /><span>{fmt(x.amount)}</span>
           </div>
