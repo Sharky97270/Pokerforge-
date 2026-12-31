@@ -64,7 +64,9 @@
     "audit:herofold:replayer": "node scripts/replayer-hero-fold-audit.mjs --out=design-qa-evidence/replayer-hero-fold.json",
     "audit:herofold:mobile": "node scripts/trainer-hero-fold-audit.mjs --modes=1 --w=390 --h=844 --out=design-qa-evidence/trainer-hero-fold-mobile.json",
     "audit:1t": "node scripts/trainer-1t-stabilite-audit.mjs",
-    "shot:2027": "node scripts/trainer-2027-shot.mjs"
+    "shot:2027": "node scripts/trainer-2027-shot.mjs",
+    "audit:style-oracle": "node scripts/trainer-style-oracle.mjs",
+    "audit:css-dead": "node scripts/trainer-css-dead-audit.mjs"
   },
   "prisma": {
     "seed": "ts-node --esm prisma/seed.ts"

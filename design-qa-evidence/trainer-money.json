@@ -1,5 +1,5 @@
 {
-  "ts": "2026-12-31T01:06:05.534Z",
+  "ts": "2026-12-31T02:11:01.138Z",
   "url": "http://localhost:7788",
   "viewport": {
     "w": 1920,
@@ -10,18 +10,18 @@
   "mainsRelevees": 60,
   "ecartsParInvariant": {},
   "tapisAdverses": {
-    "valeursDistinctes": 139,
-    "profondeursDistinctes": 33
+    "valeursDistinctes": 179,
+    "profondeursDistinctes": 36
   },
   "ecarts": [],
   "experienceSelecteurDeSizing": {
-    "boutonAvant": "Relancer à 14bb",
-    "sizingAvant": "14bb",
-    "sizingApresAllIn": "66.5bb",
-    "potAvant": 20.5,
-    "potApres": 82,
-    "deltaPot": 61.5,
-    "montantAnnonceParLeSelecteur": "66.5bb"
+    "boutonAvant": "4-Bet 22bb",
+    "sizingAvant": "22bb",
+    "sizingApresAllIn": "100bb",
+    "potAvant": 12,
+    "potApres": 109.5,
+    "deltaPot": 97.5,
+    "montantAnnonceParLeSelecteur": "100bb"
   },
   "consoleErrors": [],
   "verdict": "OK — aucune incoherence arithmetique relevee"

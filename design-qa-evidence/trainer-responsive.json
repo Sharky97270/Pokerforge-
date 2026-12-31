@@ -1,5 +1,5 @@
 {
-  "ts": "2026-12-31T01:03:17.908Z",
+  "ts": "2026-12-31T02:08:46.143Z",
   "url": "http://localhost:7788",
   "mainsParConfig": 3,
   "configurations": [
@@ -12,7 +12,7 @@
       "tables": 1,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 475,
+      "feuillesMesurees": 478,
       "colonnes": [
         {
           "cls": "",
@@ -57,7 +57,7 @@
       "tables": 2,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 587,
+      "feuillesMesurees": 570,
       "colonnes": [
         {
           "cls": "",
@@ -102,7 +102,7 @@
       "tables": 3,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 656,
+      "feuillesMesurees": 632,
       "colonnes": [
         {
           "cls": "",
@@ -147,7 +147,7 @@
       "tables": 4,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 761,
+      "feuillesMesurees": 742,
       "colonnes": [
         {
           "cls": "",
@@ -192,7 +192,7 @@
       "tables": 1,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 466,
+      "feuillesMesurees": 474,
       "colonnes": [
         {
           "cls": "",
@@ -237,7 +237,7 @@
       "tables": 2,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 570,
+      "feuillesMesurees": 558,
       "colonnes": [
         {
           "cls": "",
@@ -282,7 +282,7 @@
       "tables": 1,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 275,
+      "feuillesMesurees": 265,
       "colonnes": [
         {
           "cls": "",
