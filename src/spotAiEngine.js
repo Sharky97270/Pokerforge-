@@ -4,6 +4,7 @@ import {
   validateSpotConsistency,
 } from "./trainerActionEvent.js";
 import { attachPreflopLine, resolvePreflopRoles } from "./preflopLine.js";
+import { roundStep } from "./trainerSizing.js";
 
 const RANKS = ["A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"];
 const SUITS = ["\u2660", "\u2665", "\u2666", "\u2663"];
@@ -260,9 +261,10 @@ function boardTexture(board) {
   return "dry";
 }
 
+/* Au pas de mise officiel (0.5bb), comme les boutons et le moteur : une mise née
+   au dixième s'annonçait « à payer 21.8bb » et se payait 22. */
 function fmtBb(n) {
-  const v = Math.round(Number(n || 0) * 10) / 10;
-  return `${v}bb`;
+  return `${roundStep(n)}bb`;
 }
 
 function cloneSpot(spot) {
@@ -569,7 +571,7 @@ function postflopSpot(template, request, random, street = "Flop", facing = false
   const s = handStrength(base.hand);
   const texture = boardTexture(base.board);
   const pot = street === "River" ? rndInt(random, 24, 46) : street === "Turn" ? rndInt(random, 12, 26) : rndInt(random, 5, 13);
-  const bet = facing ? Math.max(1, Math.round(pot * (street === "River" ? 0.66 : 0.5) * 10) / 10) : 0;
+  const bet = facing ? Math.max(1, roundStep(pot * (street === "River" ? 0.66 : 0.5))) : 0;
   const ok = facing ? (s >= 4 ? 1 : 0) : (kind === "overbet" || kind === "value" ? (s >= 4 ? 2 : s >= 2 ? 1 : 0) : (texture === "dry" || s >= 3 ? 1 : 0));
   const actions = facing
     ? [{ id: "FOLD", l: "Fold", s: "0bb" }, { id: "CALL", l: "Call", s: fmtBb(bet) }, { id: "RAISE", l: street === "River" ? "Raise All-in" : `Raise ${Math.round(bet * 3)}bb`, s: street === "River" ? "All-in" : fmtBb(Math.round(bet * 3)) }]
@@ -887,11 +889,11 @@ export function createTrainingSpotFromHand(hand = {}, opts = {}) {
   const villainPos = hand.villainPos || hand.vpos || opts.villainPosition || "BB";
   const street = hand.street || opts.street || "Preflop";
   const board = Array.isArray(hand.board) ? hand.board : [];
-  const toCall = Number(hand.toCall ?? opts.toCall ?? 0);
-  const pot = Number(hand.pot ?? opts.pot ?? (toCall > 0 ? toCall * 2 + 1.5 : 1.5));
+  const toCall = roundStep(hand.toCall ?? opts.toCall ?? 0);
+  const pot = roundStep(hand.pot ?? opts.pot ?? (toCall > 0 ? toCall * 2 + 1.5 : 1.5));
   const handCards = Array.isArray(hand.hand) && hand.hand.length >= 2 ? hand.hand.slice(0, 2) : drawCards(Math.random, 2);
   const acts = toCall > 0
-    ? [{ id: "FOLD", l: "Fold", s: "0bb" }, { id: "CALL", l: "Call", s: fmtBb(toCall) }, { id: "RAISE", l: `Raise ${Math.max(toCall * 3, pot).toFixed(1)}bb`, s: fmtBb(Math.max(toCall * 3, pot)) }]
+    ? [{ id: "FOLD", l: "Fold", s: "0bb" }, { id: "CALL", l: "Call", s: fmtBb(toCall) }, { id: "RAISE", l: `Raise ${fmtBb(Math.max(toCall * 3, pot))}`, s: fmtBb(Math.max(toCall * 3, pot)) }]
     : [{ id: /^pre/i.test(street) ? "FOLD" : "CHECK", l: /^pre/i.test(street) ? "Fold" : "Check", s: "0bb" }, { id: /^pre/i.test(street) ? "RAISE" : "BET33", l: /^pre/i.test(street) ? "Open 2.5bb" : "Bet 33%", s: /^pre/i.test(street) ? "2.5bb" : fmtBb(pot * 0.33) }];
   /* Une main importee devient un EXERCICE, et un exercice se joue sur une table
      lisible : le pot doit y etre reconstructible depuis les jetons peints. Le
