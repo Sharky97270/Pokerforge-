@@ -147,11 +147,11 @@ const HELPERS = () => {
       return { net: m ? parseFloat(m[1]) : null, potDispute: p ? parseFloat(p[1]) : null };
     },
     plaques() {
-      return [...document.querySelectorAll('.pf-seat-nameplate, .pf-mt-nameplate')].map(n => {
+      return [...document.querySelectorAll('.tb-pod')].map(n => {
         const spans = [...n.querySelectorAll('span')];
         const POS = /^(UTG\+1|UTG|MP|LJ|HJ|CO|BTN|SB|BB|EP)$/;
-        const pos = (n.querySelector('.seat-card-pos') || spans.find(e => POS.test((e.textContent || '').trim())) || {}).textContent || '?';
-        return { pos: pos.trim(), stack: bb((n.querySelector('.seat-card-stack') || {}).textContent) };
+        const pos = (n.querySelector('.tb-pos') || spans.find(e => POS.test((e.textContent || '').trim())) || {}).textContent || '?';
+        return { pos: pos.trim(), stack: bb((n.querySelector('.tb-stack') || {}).textContent) };
       });
     },
     nextHand() {

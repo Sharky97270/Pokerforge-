@@ -93,8 +93,8 @@ const PAGE_HELPERS = () => {
         const zr = z && z.getBoundingClientRect();
         return {
           table: i + 1, header: hdr, fhButtons: fh, heroButtons: hero,
-          cards: s.querySelectorAll('.card').length,
-          seats: s.querySelectorAll('.pf-player-seat').length,
+          cards: s.querySelectorAll('.tb-card').length,
+          seats: s.querySelectorAll('.tb-seat').length,
           unavailable: /SPOT INDISPONIBLE/.test(s.textContent),
           box: { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.x), y: Math.round(r.y) },
           // Ovale de jeu : c'est LUI qui doit rester lisible. Un bandeau ajouté

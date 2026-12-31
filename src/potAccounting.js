@@ -166,8 +166,12 @@ export function carriedLineForPostflopSpot({
      reste se répartit sur les streets déjà jouées. Chacune est SUIVIE — c'est
      ce qui permet au coup d'arriver jusqu'ici. */
   const rang = { flop: 1, turn: 2, river: 3 };
-  const nStreets = rang[String(street).toLowerCase()] || 1;   // streets d'action AVANT celle-ci
-  const preflop = Math.min(parJoueur, roundStepPot(openTo));
+  /* Streets POSTFLOP déjà jouées : aucune au flop, une au turn, deux à la river.
+     Compter la street courante y posait des mises que personne n'avait faites —
+     la table annonçait « BB check » derrière deux tas de jetons. Au flop, tout
+     l'argent vient donc du préflop : un gros pot y est un pot relancé plus cher. */
+  const nStreets = (rang[String(street).toLowerCase()] || 1) - 1;
+  const preflop = nStreets === 0 ? parJoueur : Math.min(parJoueur, roundStepPot(openTo));
   const reste = roundStepPot(parJoueur - preflop);
   const parStreet = [];
   let distribue = 0;

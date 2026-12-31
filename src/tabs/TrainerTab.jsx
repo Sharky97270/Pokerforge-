@@ -6,18 +6,14 @@ import { useIsMobile, useMaxWidth, vibrate, VIB } from "../utils/ui.js";
 import { roundBb, shuffle, fmtNum, fmtSpr, coherentTableFormat } from "../utils/format.js";
 import { loadStats, saveStats, saveStatsSafe, loadHistory } from "../stats.js";
 import { SPOTS, POKER_EVENTS, POSITIONS_BY_SIZE } from "../data/content.js";
-import { Card, CardBack, HeroHoleCards, VillainBackCards } from "../components/table/Cards.jsx";
-import { CHIP_THEMES, BlindChipStack, TrainingPotStack, SeatActionZone, PlayerSeat } from "../components/table/Chips.jsx";
-import { trainerAvatarKey, trainerSeatAvatarProfile, PlayerAvatarPremium } from "../components/table/Avatars.jsx";
+import { CHIP_THEMES } from "../components/table/Chips.jsx";
+import { trainerSeatAvatarProfile } from "../components/table/Avatars.jsx";
 import { useRangeTheme } from "../components/range/useRangeTheme.js";
 import RangeColorSettings, { RangeLegend } from "../components/range/RangeColorSettings.jsx";
 import { rgba as rangeRgba, buildLegend as buildRangeLegend } from "../rangeColorTheme.js";
-import { TRAINER_VISUAL_CONFIG, getTrainerVisualLayoutConfig, trainerBoardCollisionZone, trainerTableGeometry, trainerBoardPosition, trainerPotPosition } from "../trainerVisualConfig.js";
-import { trainerDensity, trainerDensityVars, trainerDensityName, trainerMarkerClearance, trainerMarkerApproachMax, trainerDealerAngleOffset, trainerSeatBlockPx, trainerAvatarSizeVar, trainerAvatarPaintedPx, HERO_CARD_SIZE_BY_TABLES, VILLAIN_CARD_SIZE_BY_TABLES, BOARD_CARD_SIZE_BY_TABLES } from "../trainerDensity.js";
-import { trainerMarkerPoint, trainerDealerPoint, trainerCentreAnchorsFelt, trainerCentralExclusionZone, trainerCorridorPx, betBadgeMaxWidthPx, trainerZoneAspect, trainerBoardZoom, feltHeightPx, TRAINER_FELT_ASPECT, TABLE_Z } from "../trainerTableGeometry.js";
-import { seatAxis, seatAxisClear, seatFlexDirection, trainerSeatZones } from "../trainerSeatAnchors.js";
+import { trainerDensity, trainerDensityVars, trainerDensityName, HERO_CARD_SIZE_BY_TABLES, VILLAIN_CARD_SIZE_BY_TABLES, BOARD_CARD_SIZE_BY_TABLES } from "../trainerDensity.js";
 import dealerSvgUrl from "../assets/trainer-v2/dealer-button.svg";
-import { trainerActionDisplayVerb, trainerActionCssClass, normalizeTrainerActionEvent, validateSpotConsistency, trainerLabelSaysAllIn } from "../trainerActionEvent.js";
+import { trainerActionVisualFamily, trainerIsAllInAction, trainerActionDisplayVerb, normalizeTrainerActionEvent, validateSpotConsistency, trainerLabelSaysAllIn } from "../trainerActionEvent.js";
 import { trainerRoundCloseDecision, spotVerdict } from "../trainerRoundEngine.js";
 import { ADAPTIVE_MODE_OPTIONS, describeCoachSpot, createTrainingSpotFromHand, buildTrainerIntegrationQueue, countEvolutiveSpots, recordAdaptiveDecision } from "../spotAiEngine.js";
 import { buildTrainingConfig, trainingConfigToFilters, trainingConfigToEngineOpts, saveTrainingConfig } from "../trainingConfig.js";
@@ -31,6 +27,7 @@ import { preflopPot, carriedLineForPostflopSpot } from "../potAccounting.js";
 import { attachPreflopLine, buildPreflopLine, paintedPreflopAmounts, paintedPreflopTotal, blindOf as preflopBlindOf } from "../preflopLine.js";
 import { createFullHand, applyAction as fhApplyAction, playVillain as fhPlayVillain, amountToCall as fhAmountToCall, defaultVillainPolicy, raiseBounds as fhRaiseBounds, stackOf as fhStackOf, legalActions as fhLegalActions } from "../fullHandEngine.js";
 import { generateSimilarSpots, buildSimilarSession } from "../spotSimilarityEngine.js";
+import { mergeIdenticalActions } from "../trainerSpotActions.js";
 import { applySolverStrategy } from "../trainerStrategyProvider.js";
 import { recordSolutionDiag, recordPauseDiag } from "../trainerDiagnostics.js";
 import { PAUSE_AFTER, PAUSE_AFTER_OPTIONS, PAUSE_AFTER_DEFAULT, PAUSE_AFTER_HELP, normalizePauseAfter,
@@ -60,746 +57,12 @@ import { solvePreflopPushFold } from "../solver/api.js";
 import { potDistributionSupport } from "../potDistribution.js";
 import { dealVillainHand, villainHandStrength, handTilt, neutralStrength } from "../trainerVillainHand.js";
 import { resolveExtraCallers, SQUEEZE_RANGE_PCT, OPEN_RANGE_PCT, EXTRA_CALLER_LIMITS } from "../trainerExtraCallers.js";
+import { TrainerTable } from "../trainer2027/TrainerTable.jsx";
 import PF27_CSS from "../trainer2027/trainer-2027.css?raw";
 import { TrainerReviewPanel, appendPlayedSpot, loadPlayedSpots, buildTrainerReview } from "./PracticedHands.jsx";
 
-const SEAT_DEFAULT_STATS={
-  "UTG":{vpip:20,pfr:16},"HJ":{vpip:22,pfr:18},"CO":{vpip:25,pfr:20},
-  "BTN":{vpip:28,pfr:23},"SB":{vpip:30,pfr:19},"BB":{vpip:24,pfr:17},
-};
 
-/* ═══════════════════════════════════════
-   SEATS CONFIG
-═══════════════════════════════════════ */
-const SEATS6=[
-  {pos:"BTN",x:78,y:76},{pos:"SB",x:50,y:92},{pos:"BB",x:22,y:76},
-  {pos:"UTG",x:18,y:30},{pos:"HJ",x:50,y:12},{pos:"CO",x:82,y:30},
-];
-/* Positions recalibrées pour mode 1 table (oval plus haut, max y=82%) */
-const SEATS6_1T=[
-  {pos:"BTN",x:84,y:68},{pos:"SB",x:62,y:82},{pos:"BB",x:38,y:82},
-  {pos:"UTG",x:16,y:68},{pos:"HJ",x:32,y:16},{pos:"CO",x:68,y:16},
-];
 const TRAINING_SEAT_ORDER=["HJ","CO","BTN","SB","BB","UTG"];
-const BOARD_SAFE_ZONE_PADDING=3.5;
-const TRAINING_BOARD_SAFE_ZONE=TRAINER_VISUAL_CONFIG.boardSafeZone;
-function pointTowardCenter(pt,push=.45){
-  return {x:pt.x+(50-pt.x)*push,y:pt.y+(50-pt.y)*push};
-}
-/* ── DÉGAGEMENT GÉOMÉTRIQUE AUTOUR DU BLOC DE SIÈGE ──
-   Toutes les ancres de jetons se résumaient à pointTowardCenter(siège, push),
-   c'est-à-dire une FRACTION de la distance au centre. Le défaut est structurel :
-   la poussée ne connaît pas la taille du bloc de siège, donc plus un siège est
-   proche du centre, moins son jeton s'en éloigne. Mesuré en 1T 6-max : blinde SB
-   à 5% du siège pour un demi-bloc de ~6% → jeton posé sur la tête du joueur ;
-   même cause pour le bouton D sur la plaque BTN.
-   On impose donc un dégagement MINIMUM : le point est repoussé hors d'une
-   ellipse centrée sur le siège (rayons ≈ demi-bloc avatar/plaque + demi-jeton),
-/* Rayons du bloc de siège, en % de la zone de table. Le multi a des sièges plus
-   GROS relativement à sa table (48px sur ~400 = 12%, contre 68px sur ~866 = 8%)
-   → dégagement proportionnellement plus large. */
-/* Coût d'occupation d'un point : combien il mord sur les blocs de sièges de la
-   table. Sert à choisir une place pour un tas de jetons, plutôt qu'à corriger une
-   place déjà mauvaise — un simple « repousse hors de MON siège » ne dit rien des
-   sièges VOISINS, et c'est là que les jetons finissaient (mesuré : le c-bet du CO
-/* Choisit la place d'un tas de jetons autour de son siège : on balaie un éventail
-   d'angles vers le centre de la table et deux rayons, et on garde le point le moins
-   encombré. À coût égal on préfère la direction naturelle (siège → centre) et le
-/* ══════════════════════════════════════════════════════════════════════════
-   ANNEAU DE JETONS — placement UNIQUE de toutes les mises.
-
-   Le modèle précédent plaçait chaque tas INDÉPENDAMMENT : une fraction de la
-   distance au centre, puis une cascade de corrections (dégagement du siège,
-   séparation d'avec les blindes, le bouton, le board, puis un balayage de
-   secours). Chaque correction en déclenchait une autre ailleurs, parce qu'aucune
-   étape ne connaissait l'ensemble des jetons affichés.
-
-   Ici les tas sont posés sur une ELLIPSE CONCENTRIQUE au feutre, chacun à
-   l'angle de son propre siège. Trois propriétés tombent d'elles-mêmes :
-     · les sièges sont répartis uniformément en angle, donc les jetons aussi →
-       deux tas ne peuvent plus se percuter, quel que soit le nombre de joueurs ;
-     · l'anneau est strictement à l'INTÉRIEUR du cercle des sièges → un tas ne
-       peut plus mordre sur un bloc de siège ;
-     · chaque tas est « devant » son joueur, sur le rayon qui le relie au pot —
-       la convention des clients de poker.
-   Reste une seule contrainte à arbitrer : le rayon, pris entre le board (dedans)
-   et les sièges (dehors). ══════════════════════════════════════════════════ */
-function trainerFeltEllipse(layout,numTables=1){
-  const g=layout?.tableGeometry||feltGeometryFor(numTables);
-  return {
-    cx:(g.left+(100-g.right))/2,
-    cy:(g.top+(100-g.bottom))/2,
-    rx:(100-g.left-g.right)/2,
-    ry:(100-g.top-g.bottom)/2,
-  };
-}
-/* Rayon de l'anneau, en fraction du demi-axe du feutre. Plus la table est
-   peuplée, plus les blocs de sièges descendent vers l'intérieur : on resserre
-   légèrement pour garder l'anneau dégagé. */
-/* Rayons de l'anneau, en fraction des demi-axes du feutre. Ils ne sont pas égaux :
-   la bande libre entre le board et les blocs de sièges est LARGE horizontalement
-   et ÉTROITE verticalement. Mesuré en 1T 7-max (feutre 658x506, blocs 88x130) :
-     · horizontal — board à 0.32 rx, bord interne des blocs à 0.77 rx → on vise .55
-     · vertical   — board à 0.31 ry, bord interne des blocs à 0.58 ry → on vise .45
-   Un anneau circulaire ne peut pas satisfaire les deux : c'est pour ça que les
-   premiers essais posaient les tas sur les sièges. */
-/* Bornes calculées, pas réglées à la main (mesures 1T : feutre 658x506, bloc de
-   siège 88x170, badge de mise 104x44, sièges à .90 rx / .84 ry) :
-     horizontal — mini board .32 + demi-badge .158 = .48
-                  maxi  sièges .90 − demi-bloc .134 − demi-badge .158 = .61
-                  → .55, au centre d'une fenêtre confortable.
-     vertical   — mini board .31 + demi-badge .087 = .40
-                  maxi  sièges .84 − demi-bloc .322 − demi-badge .087 = .431
-                  → .41. Le cas contraignant est le vilain ENCORE EN JEU, seul à
-                  garder ses cartes (163px de bloc) ; les sièges couchés sont
-                  retombés à 117px. La fenêtre reste étroite (.03) : le budget
-                  vertical de cette table est structurellement tendu. */
-function chipRingFactor(seatCount=6,numTables=1){
-  const dense=seatCount>=8?-.03:seatCount>=7?-.015:0;
-  const multi=numTables>=3?-.02:0;
-  return {x:.55+dense+multi,y:.41+dense*.4+multi};
-}
-/* ── RAPPROCHEMENT DES MARQUEURS VERS LEUR JOUEUR ──────────────────────────
-   Les rayons ci-dessus sont un PLANCHER : ils ont été calibrés sur le format le
-   plus contraint, et y sont exactement à la limite. Le problème est qu'ils sont
-   exprimés en fraction du feutre, alors que ce qui borne réellement l'anneau —
-   la moitié du bloc de siège plus la moitié du marqueur — se compte en PIXELS.
-   La bande libre vaut donc
-
-       libre(px) = R·(ρ_siège − ρ_anneau) − BUDGET·échelle
-
-   et elle CROÎT avec le feutre : sur un grand écran l'anneau reste au rayon du
-   petit format et les marqueurs flottent au milieu du tapis, loin du joueur
-   auquel ils appartiennent (constat utilisateur). Mesuré, déplacement libre le
-   long de l'axe marqueur→siège, marge 6px :
-
-       1366x768  blindes  0px/83px    mises  0px/95px    bouton D 10px
-       1920x950  blindes 65px/149px   mises 44px/157px   bouton D 97px
-
-   On vise donc directement le point qui laisse le budget en pixels, au lieu
-   d'une fraction figée : ρ_cible = ρ_siège − BUDGET·échelle/R(direction).
-   Le calcul est fait PAR SIÈGE et PAR DIRECTION, ce qui règle d'un coup
-   l'anisotropie du feutre — la bande est large horizontalement, nulle
-   verticalement, et la formule rend spontanément un rapprochement nul sur l'axe
-   vertical (mesuré : ρ_cible y tombe SOUS le rayon actuel, donc plancher).
-
-   Le budget est PAR TYPE, parce que les trois marqueurs ne butent pas sur le même
-   obstacle — mesuré à 1920x950, audit apparié n=26..30 :
-     · blinde   — bute sur l'AVATAR (18 cas sur 22), le plus externe des trois.
-                  +30% de rayon : 0 paire mieux / 0 pire, aucune cause nouvelle.
-     · bouton D — bute sur l'avatar aussi, mais il vit à un tiers d'écart de siège
-                  en ANGLE : plus loin, il rencontre les CARTES du voisin
-                  (mesuré à +30% : boutonD↔cartes 0→12). Budget intermédiaire.
-     · mise     — bute sur SES PROPRES cartes et sa plaque, nettement plus
-                  internes (mesuré à +12% uniforme : mise↔plaque 0→6). Budget le
-                  plus large, donc le rapprochement le plus prudent.
-   C'est la raison d'être d'un budget par TYPE plutôt que d'un rayon unique.
-
-   Chaque budget est calé pour que le rapprochement soit NUL à 1366x768 : ce
-   format n'a aucune marge (0px de déplacement libre mesuré), et tout gain qu'on
-   y prend se paie immédiatement en chevauchements. Vérifié par audit apparié. */
-const MARKER_CLEARANCE_PX={BLIND:105,DEALER:120,BET:154};
-/* ── LE BUDGET SUIT LA DENSITÉ (mission 3T/4T, §4) ──
-   Ces trois nombres décrivent un OBSTACLE : demi-bloc de siège + demi-marqueur,
-   mesurés en 1T. En multi-table les deux rétrécissent — avatar 68→30px, tas de
-   blinde 46→33px de haut — mais le budget, lui, restait celui du 1T. Sur un
-   feutre 3T (demi-axes 181×93px) un budget de 105px dépassait le demi-axe
-   vertical : la formule rendait systématiquement « format contraint », les
-   marqueurs retombaient sur le PLANCHER (ρ≈0.50) et se retrouvaient tous groupés
-   à mi-tapis, sans lien visuel avec leur joueur — exactement le défaut signalé.
-   Le facteur par mode le ramène à la taille réelle des obstacles de ce mode. */
-function markerClearanceFor(markerType,numTables){
-  return (MARKER_CLEARANCE_PX[markerType]||0)*trainerMarkerClearance(numTables,markerType);
-}
-/* Le plafond n'est pas là pour la sécurité (la formule est déjà bornée par le
-   siège) mais pour la LISIBILITÉ : au-delà, sur un très grand écran, le marqueur
-   se collerait au joueur et la table perdrait son aération. En mosaïque le
-   risque est l'inverse — un marqueur trop loin de son joueur — donc le plafond
-   se desserre avec la densité. */
-const MARKER_APPROACH_MAX=1.30;
-/* Demi-axes du feutre en PIXELS. `ringGeom` vient de la mesure du conteneur
-   (useTrainerRingScale) : sans elle on ne peut pas raisonner en pixels, et on
-   retombe simplement sur le plancher — c'est le comportement au premier rendu. */
-function feltPixelRadii(layout,numTables,ringGeom){
-  if(!ringGeom||!(ringGeom.areaW>0)||!(ringGeom.areaH>0))return null;
-  const g=layout?.tableGeometry||feltGeometryFor(numTables);
-  return {
-    rxPx:ringGeom.areaW*(100-(g.left||0)-(g.right||0))/200,
-    ryPx:ringGeom.areaH*(100-(g.top||0)-(g.bottom||0))/200,
-  };
-}
-/* Multiplicateur de rayon d'UN siège, pour UN type de marqueur. 1 = inchangé. */
-function markerApproach(seat,ell,{numTables=1,seatCount=6,markerType="BET",ringGeom=null,layout=null}={}){
-  const budget=markerClearanceFor(markerType,numTables);
-  const px=budget?feltPixelRadii(layout,numTables,ringGeom):null;
-  if(!px)return 1;
-  const {cx,cy,rx,ry}=ell;
-  const u=(seat.x-cx)/(rx||1),v=(seat.y-cy)/(ry||1);
-  const rhoSeat=Math.hypot(u,v);
-  if(!(rhoSeat>0))return 1;
-  const ang=Math.atan2(v,u),co=Math.cos(ang),si=Math.sin(ang);
-  const f=chipRingFactor(seatCount,numTables);
-  const rhoRing=Math.hypot(co*f.x,si*f.y);
-  if(!(rhoRing>0))return 1;
-  // Longueur en px d'une unité de rayon normalisé, dans la direction du siège.
-  const rDir=Math.hypot(co*px.rxPx,si*px.ryPx);
-  if(!(rDir>0))return 1;
-  const rhoTarget=rhoSeat-budget*(ringGeom.scale||1)/rDir;
-  const m=rhoTarget/rhoRing;
-  if(!(m>1))return 1;                       // format contraint : on garde le plancher
-  /* Le plafond se resserre sur les feutres VRAIMENT étroits. Le critère est le
-     demi-grand axe MESURÉ, pas une media query : il réagit aussi au repli des
-     panneaux latéraux, qui change la largeur de la tuile sans changer celle de
-     la fenêtre. Mesuré à 1366×768, la mosaïque 4T passe sur une seule rangée et
-     le feutre tombe à 226px de large (rx=113) contre 305 (rx=152) à 1680 : à
-     plafond inchangé, les tas venaient sur la plaque de leur joueur et sur le
-     pot (mise↔plaque 9, mise↔pot 9 sur 12 tirages). */
-  const tight=px.rxPx<130;
-  return Math.min(m,trainerMarkerApproachMax(numTables,markerType,{tight}));
-}
-/* ── POCHE LATÉRALE : même correction, exprimée en pixels ──
-   L'écart de la poche était un POURCENTAGE de la table (15%). En pixels il suit
-   donc la largeur de l'écran : 95px à 1366, mais 178px à 1920, alors que les
-   cartes qu'il doit contourner ne grandissent, elles, que de l'échelle de
-   l'anneau (+25%). D'où la blinde du siège haut-centre qui part flotter loin sur
-   le côté. On budgète l'écart en pixels, calé pour valoir exactement 15% / 6% au
-   format contraint, et on ne dépasse jamais ces valeurs.
-
-   La MISE fait exception et garde l'écart d'origine : la poche longe les cartes
-   du joueur, et c'est le plus large des trois objets (badge 77px, contre 49px
-   pour un tas de blinde). Sur le siège du bas ces cartes sont celles du Hero,
-   au grand format — resserrer la poche y posait le badge dessus (mesuré à
-   1920x950 : cartes↔mise sur le propre siège, 33x41px, 2 tirages sur 34).
-   Les blindes et le bouton, eux, passent. */
-const POCKET_DX_PX={BLIND:118,DEALER:103,BET:Infinity};
-const POCKET_DY_PX=30;
-function pocketOffsetPct(basePct,budgetPx,areaPx,scale){
-  if(!(areaPx>0)||!isFinite(budgetPx))return basePct;
-  return Math.min(basePct,budgetPx*(scale||1)/areaPx*100);
-}
-/* L'anneau règle tous les sièges dont le rayon passe À CÔTÉ du board. Il en reste
-   un ou deux : ceux de l'AXE VERTICAL (le Hero en bas-centre, et le siège
-   haut-centre des structures paires). Là, le rayon traverse le board de part en
-   part, et la bande libre entre le bas du board et le haut des cartes du joueur a
-   été mesurée à 27px pour un tas qui en fait 44 : il n'y a pas de place, quel que
-   soit le rayon choisi. Les élargir angulairement ne marche pas non plus — il
-   faudrait ~59° de rotation pour dégager la largeur du board, soit plus que
-   l'écart entre deux sièges.
-   Ces sièges posent donc leur tas dans la POCHE latérale, à côté de leurs propres
-   cartes — exactement ce que font les clients de poker pour la main du Hero. La
-   poche est radialement bien plus externe que l'anneau : aucun risque de
-   rencontre avec les tas des voisins. */
-function isVerticalAxisSeat(seat){return Math.abs(seat.x-50)<12;}
-function trainerChipRingPoint(layout,pos,{numTables=1,seatCount=6,markerType="BET",ringGeom=null}={}){
-  const seat=layout?.seats?.[pos];
-  if(!seat)return null;
-  const ell=trainerFeltEllipse(layout,numTables);
-  const {cx,cy,rx,ry}=ell;
-  if(isVerticalAxisSeat(seat)){
-    // Côté de la poche : opposé à l'autre blindeur quand il y en a un près de
-    // l'axe, sinon vers l'intérieur de la table.
-    const other=layout.seats?.[pos==="SB"?"BB":"SB"];
-    const away=other&&Math.abs(other.x-seat.x)>2?(other.x>seat.x?-1:1):1;
-    const dx=pocketOffsetPct(numTables>=3?13:15,POCKET_DX_PX[markerType],ringGeom?.areaW,ringGeom?.scale)*away;
-    const dy=pocketOffsetPct(6,markerType==="BET"?Infinity:POCKET_DY_PX,ringGeom?.areaH,ringGeom?.scale)*(seat.y>=cy?-1:1); // vers le centre, d'un cran
-    return {x:clampTrainingPoint(seat.x+dx),y:clampTrainingPoint(seat.y+dy)};
-  }
-  // Angle NORMALISÉ sur l'ellipse : des sièges régulièrement espacés le restent
-  // sur l'anneau (ce ne serait pas vrai avec un angle cartésien sur une ellipse).
-  const ang=Math.atan2((seat.y-cy)/(ry||1),(seat.x-cx)/(rx||1));
-  const f=chipRingFactor(seatCount,numTables);
-  const m=markerApproach(seat,ell,{numTables,seatCount,markerType,ringGeom,layout});
-  return {x:clampTrainingPoint(cx+Math.cos(ang)*rx*f.x*m),y:clampTrainingPoint(cy+Math.sin(ang)*ry*f.y*m)};
-}
-function seatRegion(pt){
-  if(pt.y<=28)return"top";
-  if(pt.y>=74)return"bottom";
-  if(pt.x<=18)return"left";
-  if(pt.x>=82)return"right";
-  return"default";
-}
-function clampTrainingPoint(v,min=3,max=97){return Math.max(min,Math.min(max,v));}
-function pushGetter(cfg,pos,region,fallback){
-  if(typeof cfg==="number")return cfg;
-  return cfg?.[pos]??cfg?.[region]??cfg?.default??fallback;
-}
-function clampPointOutsideBoard(pt,seat,safeZone=TRAINING_BOARD_SAFE_ZONE,padding=BOARD_SAFE_ZONE_PADDING){
-  const zone={
-    xMin:safeZone.xMin-padding,xMax:safeZone.xMax+padding,
-    yMin:safeZone.yMin-padding,yMax:safeZone.yMax+padding,
-  };
-  const inside=pt.x>=zone.xMin&&pt.x<=zone.xMax&&pt.y>=zone.yMin&&pt.y<=zone.yMax;
-  if(!inside)return {x:clampTrainingPoint(pt.x),y:clampTrainingPoint(pt.y)};
-  const dx=seat.x-50;
-  const dy=seat.y-50;
-  if(Math.abs(dx)>Math.abs(dy)){
-    return {x:clampTrainingPoint(dx<0?zone.xMin:zone.xMax),y:clampTrainingPoint(pt.y)};
-  }
-  return {x:clampTrainingPoint(pt.x),y:clampTrainingPoint(dy<0?zone.yMin:zone.yMax)};
-}
-function seatOffsetPoint(pt,region,offsets){
-  const off=offsets[region]||offsets.default||{x:0,y:0};
-  return {x:clampTrainingPoint(pt.x+off.x),y:clampTrainingPoint(pt.y+off.y)};
-}
-function applyTrainingAnchorOverrides(anchorSet,overrides){
-  if(!overrides)return anchorSet;
-  Object.entries(overrides).forEach(([key,pt])=>{
-    if(!pt||!anchorSet[key])return;
-    anchorSet[key]={
-      ...anchorSet[key],
-      x:clampTrainingPoint(pt.x??anchorSet[key].x),
-      y:clampTrainingPoint(pt.y??anchorSet[key].y),
-    };
-  });
-  if(overrides.betAnchor){
-    if(!overrides.preflopBetAnchor)anchorSet.preflopBetAnchor={...anchorSet.betAnchor};
-    if(!overrides.postflopBetAnchor)anchorSet.postflopBetAnchor={...anchorSet.betAnchor};
-  }
-  return anchorSet;
-}
-function createTrainingTableLayout(name,seats,options={}){
-  const safeZone=options.boardSafeZone||TRAINING_BOARD_SAFE_ZONE;
-  const tableGeometry=options.tableGeometry;
-  const boardPosition=options.boardPosition;
-  const potPosition=options.potPosition;
-  const cardOffsets=options.cardOffsets||{
-    top:{x:0,y:-7},bottom:{x:0,y:-9},left:{x:-6,y:-4},right:{x:6,y:-4},default:{x:0,y:-6},
-  };
-  const stackOffsets=options.stackOffsets||{
-    top:{x:0,y:9},bottom:{x:0,y:9},left:{x:0,y:9},right:{x:0,y:9},default:{x:0,y:9},
-  };
-  const anchors={};
-  Object.entries(seats).forEach(([pos,seat])=>{
-    const region=seatRegion(seat);
-    const actionPush=pushGetter(options.actionPush,pos,region,.27);
-    const blindPush=pushGetter(options.blindPush,pos,region,.18);
-    const dealerPush=pushGetter(options.dealerPush,pos,region,.16);
-    const labelPush=pushGetter(options.actionLabelPush,pos,region,actionPush+.07);
-    const blindAnchor=clampPointOutsideBoard(pointTowardCenter(seat,blindPush),seat,safeZone);
-    const betAnchor=clampPointOutsideBoard(pointTowardCenter(seat,actionPush),seat,safeZone);
-    anchors[pos]=applyTrainingAnchorOverrides({
-      region,
-      seatAnchor:{...seat},
-      cardsAnchor:seatOffsetPoint(seat,region,cardOffsets),
-      stackAnchor:seatOffsetPoint(seat,region,stackOffsets),
-      blindAnchor,
-      betAnchor,
-      preflopBetAnchor:{...betAnchor},
-      postflopBetAnchor:{...betAnchor},
-      dealerAnchor:clampPointOutsideBoard(pointTowardCenter(seat,dealerPush),seat,safeZone),
-      actionLabelAnchor:clampPointOutsideBoard(pointTowardCenter(seat,labelPush),seat,safeZone),
-    },options.anchorOverrides?.[pos]);
-  });
-  return {name,seats,seatAnchors:anchors,boardSafeZone:safeZone,tableGeometry,boardPosition,potPosition};
-}
-/* ── SIÈGES MOBILES 1T : anneau d'ancrage FIXE (architecture SeatSlot) ──
-   Les emplacements physiques ne bougent JAMAIS ; seules les positions poker
-   (labels) tournent à l'intérieur. slot[0] = bas (toujours le héros), puis on
-   tourne dans le sens anti-horaire (bas-gauche → haut → bas-droite) pour
-   préserver l'ordre de table (adjacence BTN-SB-BB → blindes/dealer corrects).
-   Coordonnées en % du canvas. */
-/* ── ANCRAGE CENTRALISÉ DES SIÈGES (hero-centric mobile, §6/§14) ──
-   Index 0 = HERO (bas-centre). Une seule source de vérité pour TOUTES les tailles
-   de table et TOUS les spots. Calibration §1/§2 :
-   - HERO remonté (~81%) : laisse une ZONE DE SÉCURITÉ BASSE constante sous le bloc
-     hero (avatar+badge+plaque) ET absorbe les cartes hero agrandies (+50%) sans
-     déborder le feutre ni le bandeau de décision.
-   - Sièges du HAUT descendus (~+3%) : marge constante avec le bord supérieur du
-     feutre → avatars/cartes des joueurs du haut jamais rognés (§2/§7). */
-const MOBILE_SEAT_RINGS = {
-  2: [{ x: 50, y: 80 }, { x: 50, y: 17 }],
-  3: [{ x: 50, y: 80 }, { x: 21, y: 35 }, { x: 79, y: 35 }],
-  4: [{ x: 50, y: 80 }, { x: 15, y: 54 }, { x: 50, y: 15 }, { x: 85, y: 54 }],
-  5: [{ x: 50, y: 80 }, { x: 17, y: 63 }, { x: 27, y: 23 }, { x: 73, y: 23 }, { x: 83, y: 63 }],
-  6: [{ x: 50, y: 80 }, { x: 16, y: 71 }, { x: 16, y: 31 }, { x: 50, y: 15 }, { x: 84, y: 31 }, { x: 84, y: 71 }],
-  7: [{ x: 50, y: 80 }, { x: 16, y: 65 }, { x: 18, y: 33 }, { x: 40, y: 15 }, { x: 60, y: 15 }, { x: 82, y: 33 }, { x: 84, y: 65 }],
-  8: [{ x: 50, y: 80 }, { x: 15, y: 65 }, { x: 16, y: 41 }, { x: 34, y: 17 }, { x: 50, y: 14 }, { x: 66, y: 17 }, { x: 84, y: 41 }, { x: 85, y: 65 }],
-  9: [{ x: 50, y: 81 }, { x: 13, y: 70 }, { x: 13, y: 40 }, { x: 27, y: 17 }, { x: 44, y: 14 }, { x: 56, y: 14 }, { x: 73, y: 17 }, { x: 87, y: 40 }, { x: 87, y: 70 }],
-};
-/* ── ANCRAGE CENTRALISÉ DES SIÈGES — WEB (desktop, table large paysage) ──
-   Même principe hero-centric que le mobile (index 0 = HERO bas-centre) mais
-   calibré pour l'ellipse LARGE du web : x plus étalé (≈8→92), plage verticale
-   compacte (≈14→80). Une seule source pour toutes les tailles 2→9, réutilisée
-   par le 1T web et (mise à l'échelle) par le multi-table. */
-const WEB_SEAT_RINGS = {
-  2: [{ x: 50, y: 79 }, { x: 50, y: 17 }],
-  3: [{ x: 50, y: 79 }, { x: 17, y: 31 }, { x: 83, y: 31 }],
-  4: [{ x: 50, y: 79 }, { x: 11, y: 47 }, { x: 50, y: 15 }, { x: 89, y: 47 }],
-  5: [{ x: 50, y: 79 }, { x: 12, y: 56 }, { x: 26, y: 20 }, { x: 74, y: 20 }, { x: 88, y: 56 }],
-  6: [{ x: 50, y: 79 }, { x: 9, y: 63 }, { x: 15, y: 26 }, { x: 50, y: 15 }, { x: 85, y: 26 }, { x: 91, y: 63 }],
-  /* 7-max : hero remonté (79→75) → zone de sécurité réelle sous le bloc Hero,
-     fini le contact avec le bandeau de décision (§12). Sièges hauts descendus
-     (16→18 / 27→28) → marge avec la bordure haute pour les cartes de HJ/CO (§7). */
-  7: [{ x: 50, y: 75 }, { x: 9, y: 60 }, { x: 15, y: 28 }, { x: 37, y: 18 }, { x: 63, y: 18 }, { x: 85, y: 28 }, { x: 91, y: 60 }],
-  8: [{ x: 50, y: 79 }, { x: 8, y: 61 }, { x: 12, y: 35 }, { x: 31, y: 18 }, { x: 50, y: 14 }, { x: 69, y: 18 }, { x: 88, y: 35 }, { x: 92, y: 61 }],
-  9: [{ x: 50, y: 79 }, { x: 8, y: 64 }, { x: 10, y: 40 }, { x: 25, y: 21 }, { x: 42, y: 14 }, { x: 58, y: 14 }, { x: 75, y: 21 }, { x: 90, y: 40 }, { x: 92, y: 64 }],
-};
-/* ── GÉOMÉTRIE DU FEUTRE PAR STRUCTURE (web) ──
-   Par défaut le feutre suit la géométrie du mode (1T..4T). Certaines structures
-   méritent une ellipse dédiée : le 7-max paraissait trop APLATI (ratio ~1.71).
-   Ici on rend ~+10% de hauteur (et un poil moins de largeur) → ovale horizontal
-   plus généreux, sans jamais devenir rond. Clé = nombre de joueurs, donc la
-   même géométrie s'applique en 1T/2T/3T/4T (mise à l'échelle par conteneur).
-   Les autres structures ne sont PAS modifiées (aucune clé = comportement actuel). */
-/* STANDARD 1T (maquette validée) — géométrie de feutre UNIQUE et cohérente pour
-   toutes les structures : feutre plus ÉTROIT (marges de sécurité sur les 4 côtés,
-   « davantage d'espace autour »), ovale conservé, anneau doré visible. Les sièges
-   sont TOUJOURS calculés depuis cette ellipse (WEB_ELLIPSE_BY_COUNT) → posés sur
-   l'anneau, jamais « dans le tapis ». Les tables denses (8/9) gardent un feutre un
-   peu plus large pour loger tous les sièges sans chevauchement. */
-const WEB_GEOMETRY_BY_COUNT = {
-  2: { top: 8, left: 10, right: 10, bottom: 13, railInset: 7, innerInset: 16 },
-  3: { top: 8, left: 9, right: 9, bottom: 13, railInset: 7, innerInset: 16 },
-  4: { top: 8, left: 9, right: 9, bottom: 13, railInset: 7, innerInset: 16 },
-  5: { top: 8, left: 9, right: 9, bottom: 13, railInset: 7, innerInset: 16 },
-  6: { top: 8, left: 9, right: 9, bottom: 13, railInset: 7, innerInset: 16 },
-  7: { top: 7, left: 8, right: 8, bottom: 12, railInset: 7, innerInset: 16 },
-  8: { top: 7, left: 7, right: 7, bottom: 12, railInset: 7, innerInset: 16 },
-  9: { top: 7, left: 6, right: 6, bottom: 12, railInset: 7, innerInset: 16 },
-};
-/* ── SIÈGES CALCULÉS SUR L'ANNEAU (§6) ──
-   Pour ces structures, on n'utilise PLUS de coordonnées saisies à la main : les
-   sièges sont posés sur l'ellipse de l'anneau doré (rayon constant `ringFactor`),
-   répartis uniformément, Hero à 90° (bas-centre) puis l'ordre poker autour.
-   -> fini les joueurs « enfoncés » dans le tapis (HJ/CO étaient à 0.58 du rayon).
-   `heroDrop` : le Hero seul garde un retrait vertical — son bloc (cartes+avatar+
-   plaque) est haut et doit préserver la zone de sécurité sous lui (§12). */
-const WEB_ELLIPSE_BY_COUNT = {
-  /* ringFactorY < ringFactor : l'anneau est suivi pleinement en X, mais légèrement
-     comprimé en Y — sinon les sièges du haut (posés pile sur l'ellipse) collent au
-     bord et leurs cartes touchent la bordure (mesuré : marge 0px). §1 demande de
-     conserver des marges de sécurité pour UTG/LJ/HJ.
-     heroDrop : le Hero descend un peu pour ouvrir l'écart board -> cartes Hero (§3)
-     sans perdre sa zone de sécurité sous lui (§12). */
-  /* 6-max (§2) : « réduire l'écart entre chaque avatar et l'anneau » → ringFactor
-     0.9 → 0.94 (avatars plus près du rail). ringFactorY reste plus bas : le siège
-     du haut (θ=270°) rend ses cartes AU-DESSUS de lui, les coller au rail les
-     ferait sortir du conteneur (§8 « aucun chevauchement / aucun rognage »). */
-  /* 6-max : ringFactorY 0.84 -> 0.92 remonte les sièges vers le rail. Ça sert
-     DEUX besoins d'un coup :
-       · §2/§3 « rapprocher chaque avatar de l'anneau » ;
-       · le budget vertical. Mesuré : entre le bas du bloc du siège haut-centre
-         et les cartes Hero il n'y avait que 134px, alors que pot(53) + board(79)
-         + les écarts mini (8+12) en réclament 152 → déficit de 18px, d'où le pot
-         posé sur la plaque du joueur du haut. Remonter ce siège de ~18px rend
-         exactement le budget manquant, sans rogner ses cartes (marge vérifiée). */
-  /* ringFactorY 0.84 : valeur prouvée sans rognage de l'avatar du siège haut-centre
-     (au-delà de ~0.87 il est coupé par le bord). Le budget vertical n'est PAS
-     récupéré en remontant ce siège — il l'est en compactant le pot (voir CSS
-     .t1-left[data-nplayers="6"] .pf-pot-readout). */
-  6: { ringFactor: 0.94, ringFactorY: 0.84, heroDrop: 0.665 },
-  7: { ringFactor: 0.9, ringFactorY: 0.84, heroDrop: 0.665 },
-  /* Toutes les structures posent leurs sièges sur l'anneau (STANDARD 1T).
-     ringFactor ~0.94 : avatar sur le rail. ringFactorY < ringFactor : compression
-     verticale légère pour que les cartes du siège du haut ne touchent pas le bord. */
-  2: { ringFactor: 0.9, ringFactorY: 0.84, heroDrop: 0.62 },
-  3: { ringFactor: 0.94, ringFactorY: 0.84, heroDrop: 0.665 },
-  4: { ringFactor: 0.94, ringFactorY: 0.84, heroDrop: 0.665 },
-  5: { ringFactor: 0.94, ringFactorY: 0.84, heroDrop: 0.665 },
-  8: { ringFactor: 0.95, ringFactorY: 0.85, heroDrop: 0.665 },
-  9: { ringFactor: 0.96, ringFactorY: 0.86, heroDrop: 0.665 },
-};
-/* ── CALAGE VERTICAL DU BOARD PAR STRUCTURE (web, §1/§3) ──
-   Mesuré en 7-max : Pot→Board = 44px (cible 16-24) et Board→Cartes Hero = -17px
-   (chevauchement, cible 18-26). Le board vivait trop bas : on le remonte pour
-   consommer le vide sous le pot et rendre l'espace aux cartes Hero.
-   Clé = nombre de joueurs → les autres structures gardent leur position. */
-const WEB_BOARD_Y_BY_COUNT = {
-  /* STANDARD 1T : board centré, juste sous le pot, pour toutes les structures. */
-  2: 49, 3: 49, 4: 49, 5: 49, 6: 49, 7: 49, 8: 49, 9: 49,
-};
-/* Pot postflop remonté de concert avec le board (§1 « exploiter l'espace
-   supérieur ») : les 2 sièges hauts du 7-max sont à x≈32 et x≈68, la colonne
-   centrale (x50) est donc libre — remonter le pot ne touche pas leurs cartes. */
-/* ATTENTION — différence structurelle entre 6-max et 7-max :
-   en 7-max les deux sièges hauts sont à x≈32 et x≈68, la colonne centrale (x50)
-   est libre → le pot peut être remonté sans risque.
-   En 6-max un siège tombe PILE en haut-centre (x50), dans la colonne du pot :
-   remonter le pot le fait chevaucher sa plaque (mesuré : recouvrement de 8px).
-   Le pot doit donc rester SOUS ce siège. */
-const WEB_POT_Y_BY_COUNT = {
-  /* STANDARD 1T : pot descendu (~34%) pour passer SOUS le siège du haut même
-     lorsqu'il est actif (cartes au-dessus → bloc plus bas). Pot compact (CSS) +
-     hauteur fixe rendent la place. Board juste dessous (WEB_BOARD_Y=49). */
-  /* 2/4/8/9 : pot descendu à 38 — dans ces structures le siège haut-centre est
-     souvent le villain ACTIF (nameplate + stats + bouton R → bloc plus bas, ~348px)
-     que le pot effleurait. 6 : top-seat rarement actif → 35 suffit. 3/5/7 : pas de
-     siège au haut-centre → 34. */
-  /* 9 : corrigé de 40 → 34. La règle ci-dessus classe les structures selon la
-     présence d'un siège HAUT-CENTRE (x50), qui force le pot à descendre sous lui.
-     Or le 9-max n'en a pas : ses sièges tombent à ±20° du sommet, le couloir
-     central est libre — il appartient à la famille « top fendu » (3/5/7). À 40 le
-     pot venait toucher le haut du board (mesuré : recouvrement 74x9px). */
-  /* 8 : corrigé de 40 → 35, la valeur du 6-max — sa structure jumelle (siège
-     haut-centre présent). Mesuré : couloir libre de 84px entre le bas du siège
-     haut-centre et le haut du board, pour un pot de 30px ; à 40 le pot mordait le
-     board de 12px. 35 laisse ~27px de part et d'autre, et tient encore si ce
-     siège est le vilain ACTIF (bloc ~26px plus haut). */
-  /* 2 et 4 : corrigés de 41 → 35, comme 6 et 8. Les quatre structures PAIRES ont
-     un siège haut-centre et leur budget vertical mesuré donne la même réponse :
-     couloir de 47px (HU) à 84px (8-max) entre le bas de ce siège et le haut du
-     board, pour un pot de 30px → centre à ~35%. À 41 le pot mordait le board
-     (mesuré 74x17px en 4-max). La table se lit maintenant sans exception :
-     35 = siège haut-centre présent, 34 = couloir central libre. */
-  2: 35, 3: 34, 4: 35, 5: 34, 6: 35, 7: 34, 8: 35, 9: 34,
-};
-/* Pot PRÉFLOP (pas de board) : la branche « sans board » vivait à y=50%, soit au
-   centre exact de la table — là où remontent les cartes du Hero, qui masquaient
-   la valeur du pot (vu à l'image). Sans board, la place du board est libre : on
-   y descend le pot, entre le siège du haut et les cartes du Hero. */
-const WEB_POT_Y_PREFLOP_BY_COUNT = {
-  2: 40,
-  3: 40,
-  4: 40,
-  5: 40,
-  6: 40,
-  7: 40,
-  8: 40,
-  9: 40,
-};
-function computeHeroCentricSeats(positions, heroPos, geometry, opts = {}) {
-  const n = positions.length;
-  const seats = {};
-  if (!n) return seats;
-  // ── MODE « VUE TABLE » (canonique) ──
-  // Pas de rotation vers le héros : chaque position occupe sa place naturelle,
-  // répartie uniformément sur l'ellipse (départ à gauche = 180°, sens horaire).
-  // Reproduit le hexagone 6-max historique et se généralise à 2→9 joueurs.
-  if (opts.canonical) {
-    const g = geometry || { top: 8, left: 6, right: 6, bottom: 8 };
-    const cx = (g.left + (100 - g.right)) / 2, cy = (g.top + (100 - g.bottom)) / 2;
-    const rx = (100 - g.left - g.right) / 2, ry = (100 - g.top - g.bottom) / 2;
-    const fx = opts.web ? 0.92 : 0.9, fy = opts.web ? 0.9 : 0.92;
-    for (let i = 0; i < n; i++) {
-      const ang = (180 + i * (360 / n)) * Math.PI / 180;
-      seats[positions[i]] = { x: +(cx + fx * rx * Math.cos(ang)).toFixed(2), y: +(cy + fy * ry * Math.sin(ang)).toFixed(2) };
-    }
-    return seats;
-  }
-  const heroIdx = Math.max(0, positions.indexOf(heroPos));
-  const ordered = [];
-  for (let i = 0; i < n; i++) ordered.push(positions[(heroIdx + i) % n]);
-  // ── Sièges posés sur l'anneau doré (§6) : rayon constant, répartition uniforme.
-  if (opts.ellipse) {
-    const g = geometry || { top: 6, left: 4, right: 4, bottom: 10 };
-    const cx = (g.left + (100 - g.right)) / 2, cy = (g.top + (100 - g.bottom)) / 2;
-    const rx = (100 - g.left - g.right) / 2, ry = (100 - g.top - g.bottom) / 2;
-    const f = opts.ellipse.ringFactor ?? 0.9;
-    const fy = opts.ellipse.ringFactorY ?? f;
-    for (let i = 0; i < n; i++) {
-      const ang = (90 + i * (360 / n)) * Math.PI / 180;
-      seats[ordered[i]] = {
-        x: +(cx + f * rx * Math.cos(ang)).toFixed(2),
-        y: +(cy + fy * ry * Math.sin(ang)).toFixed(2),
-      };
-    }
-    // Hero : même colonne (bas-centre) mais remonté — son bloc est haut (§12).
-    seats[ordered[0]] = { x: +cx.toFixed(2), y: +(cy + (opts.ellipse.heroDrop ?? 0.64) * ry).toFixed(2) };
-    return seats;
-  }
-  const ring = (opts.web ? WEB_SEAT_RINGS : MOBILE_SEAT_RINGS)[n];
-  if (ring) {
-    for (let i = 0; i < n; i++) seats[ordered[i]] = { ...ring[i] };
-    return seats;
-  }
-  // Repli (tailles hors table) : ancien calcul par arc sur l'ellipse du feutre.
-  const g = geometry || { top: 6, left: 8, right: 8, bottom: 8 };
-  const cx = (g.left + (100 - g.right)) / 2, cy = (g.top + (100 - g.bottom)) / 2;
-  const rx = (100 - g.left - g.right) / 2, ry = (100 - g.top - g.bottom) / 2;
-  const fx = 0.88, fy = 0.84;
-  seats[ordered[0]] = { x: +cx.toFixed(2), y: +(cy + 0.64 * ry).toFixed(2) };
-  const m = n - 1;
-  const gap = 118, start = 90 + gap / 2, span = 360 - gap;
-  for (let k = 0; k < m; k++) {
-    const ang = (start + k * (span / (m - 1))) * Math.PI / 180;
-    seats[ordered[k + 1]] = { x: +(cx + fx * rx * Math.cos(ang)).toFixed(2), y: +(cy + fy * ry * Math.sin(ang)).toFixed(2) };
-  }
-  return seats;
-}
-const TRAINER_VISUAL_1T=getTrainerVisualLayoutConfig(1);
-const TRAINER_VISUAL_2T=getTrainerVisualLayoutConfig(2);
-const TRAINER_VISUAL_3T=getTrainerVisualLayoutConfig(3);
-const TRAINER_VISUAL_4T=getTrainerVisualLayoutConfig(4);
-const TRAINER_VISUAL_1T_MOBILE=getTrainerVisualLayoutConfig(1,"mobile");
-const TRAINER_VISUAL_2T_MOBILE=getTrainerVisualLayoutConfig(2,"mobile");
-const TRAINER_VISUAL_3T_MOBILE=getTrainerVisualLayoutConfig(3,"mobile");
-const TRAINER_VISUAL_4T_MOBILE=getTrainerVisualLayoutConfig(4,"mobile");
-const trainingTableLayout1T=createTrainingTableLayout("1T",TRAINER_VISUAL_1T.seatPositions,TRAINER_VISUAL_1T);
-const trainingTableLayout2T=createTrainingTableLayout("2T",TRAINER_VISUAL_2T.seatPositions,TRAINER_VISUAL_2T);
-const trainingTableLayout3T=createTrainingTableLayout("3T",TRAINER_VISUAL_3T.seatPositions,TRAINER_VISUAL_3T);
-const trainingTableLayout4T=createTrainingTableLayout("4T",TRAINER_VISUAL_4T.seatPositions,TRAINER_VISUAL_4T);
-const trainingTableLayout1TMobile=createTrainingTableLayout("1T-mobile",TRAINER_VISUAL_1T_MOBILE.seatPositions,TRAINER_VISUAL_1T_MOBILE);
-const trainingTableLayout2TMobile=createTrainingTableLayout("2T-mobile",TRAINER_VISUAL_2T_MOBILE.seatPositions,TRAINER_VISUAL_2T_MOBILE);
-const trainingTableLayout3TMobile=createTrainingTableLayout("3T-mobile",TRAINER_VISUAL_3T_MOBILE.seatPositions,TRAINER_VISUAL_3T_MOBILE);
-const trainingTableLayout4TMobile=createTrainingTableLayout("4T-mobile",TRAINER_VISUAL_4T_MOBILE.seatPositions,TRAINER_VISUAL_4T_MOBILE);
-/* ── §14 — LES CARTES D'UN ADVERSAIRE : DOS, OU MAIN ABATTUE ───────────────
-   Un seul composant pour les deux états, et un seul conteneur `.pf-hole-cards`
-   dans les deux cas : un siège ne doit JAMAIS porter deux jeux de cartes (§15),
-   pas même une fraction de seconde pendant la bascule.
-
-   La décision « ce siège montre-t-il ? » n'appartient pas au rendu : elle vient
-   de `state.revealed`, que le moteur ne remplit qu'au showdown (fullHandEngine).
-   Ici on ne fait que peindre ce qu'on a reçu. */
-function SeatOpponentCards({revealed=null,size="md",gap=2,...rest}){
-  if(Array.isArray(revealed)&&revealed.length===2&&revealed.every(c=>c&&c.r&&c.s))
-    return(
-      <div className="pf-hole-cards pf-showdown-hand" style={{display:"flex",gap}}>
-        {revealed.map((c,i)=><Card key={`${c.r}${c.s}`} r={c.r} s={c.s} size={size} delay={i*.06} revealed/>)}
-      </div>
-    );
-  return <VillainBackCards size={size} gap={gap} {...rest}/>;
-}
-const TRAINING_SEAT_LAYOUTS={
-  1:trainingTableLayout1T,
-  2:trainingTableLayout2T,
-  3:trainingTableLayout3T,
-  4:trainingTableLayout4T,
-  multi:trainingTableLayout2T,
-};
-const TRAINING_SEAT_LAYOUTS_MOBILE={
-  1:trainingTableLayout1TMobile,
-  2:trainingTableLayout2TMobile,
-  3:trainingTableLayout3TMobile,
-  4:trainingTableLayout4TMobile,
-  multi:trainingTableLayout2TMobile,
-};
-function getTrainingLayout(numTables,isMobile=false){
-  if(isMobile)return TRAINING_SEAT_LAYOUTS_MOBILE[numTables]||trainingTableLayout2TMobile;
-  return TRAINING_SEAT_LAYOUTS[numTables]||trainingTableLayout2T;
-}
-function pctCss(v){return `${Number(v||0)}%`;}
-function feltGeometryFor(numTables){
-  return trainerTableGeometry(numTables);
-}
-function boardPointFor(numTables){
-  return trainerBoardPosition(numTables);
-}
-function potPointFor(numTables,hasBoard=false){
-  return trainerPotPosition(numTables,hasBoard);
-}
-/* ── ANCRAGE FEEDBACK (§9) — ZONE RÉSERVÉE unique, jamais sur board/pot/cartes Hero.
-   Mesuré en live : la colonne centrale (x≈42-58) est saturée de haut en bas
-   (siège haut → pot → board → cartes Hero → siège Hero). Le board est LARGE et
-   identique sur toutes les structures 1T (cartes 2xl → x≈33-67, y≈34-59) : une
-   position à mi-hauteur est coincée entre board et sièges latéraux. On place donc
-   le macaron AU-DESSUS du board (y<34, sous le pot postflop y≈28-34), décalé à
-   droite du pot (x>58) et à gauche des sièges latéraux → zone libre sur toutes les
-   structures. Coordonnées en % de .t1-table-area (même repère que les sièges).
-   Source unique consommée par le rendu du feedback — pas de coordonnée figée éparse. */
-const WEB_FEEDBACK_XY_BY_COUNT = {
-  /* Deux familles de structures (mesuré en live) :
-     • SIÈGE HAUT-CENTRE occupé (2,4,6 — un joueur pile à x50 en haut) → épaule
-       intérieure droite x64 : à droite du pot, au-dessus du board (y24<34), à gauche
-       des sièges latéraux. Zone libre vérifiée en HU (avec board) et 6-max.
-     • TOP FENDU (3,5,7,9 — pas de siège central, interstice x≈44-56 en haut) → on
-       loge le macaron dans ce couloir central, au-dessus du pot (y14<28). Zone libre
-       vérifiée en 9-max.
-     • 8 (dense : siège haut-centre x44-56 ET siège haut-droite x71-83) → couloir
-       DIAGONAL entre les deux (x≈56-71, au-dessus de y21). Mesuré en live : macaron
-       x60-66/y9-19, dégagé des deux sièges. (Une 1re valeur best-effort {x:78,y:24}
-       tombait en plein sur le siège haut-droite — corrigée après mesure.) */
-  2: { x: 64, y: 24 }, 3: { x: 50, y: 14 }, 4: { x: 64, y: 24 },
-  5: { x: 50, y: 14 }, 6: { x: 64, y: 24 }, 7: { x: 50, y: 14 },
-  8: { x: 63, y: 14 }, 9: { x: 50, y: 14 },
-};
-const MOBILE_FEEDBACK_XY = { x: 70, y: 20 };
-function feedbackPointFor(seatCount, isMobile=false){
-  if(isMobile) return { ...MOBILE_FEEDBACK_XY };
-  return { ...(WEB_FEEDBACK_XY_BY_COUNT[seatCount] || { x: 67, y: 42 }) };
-}
-function trainerFeltStyle(numTables,{phase,errorFlash,geometry}={}){
-  const g=geometry||feltGeometryFor(numTables);
-  const isCompact=numTables>=2;
-  const insetGlow=isCompact?118:180;
-  const topGlow=isCompact?48:72;
-  const bottomGlow=isCompact?54:90;
-  const railBase=isCompact?3:4;
-  const activeGold=isCompact?".68":".76";
-  const borderAlpha=isCompact?".62":".72";
-  const boxShadow=errorFlash
-    ?`inset 0 0 ${insetGlow}px rgba(0,0,0,.62),inset 0 ${isCompact?20:28}px ${topGlow}px rgba(255,255,255,.045),inset 0 -${isCompact?28:42}px ${isCompact?60:88}px rgba(0,0,0,.52),0 0 0 ${railBase}px rgba(5,15,12,.96),0 0 0 ${railBase+3}px rgba(255,69,96,.68),0 0 ${isCompact?38:55}px rgba(255,69,96,.32),0 ${isCompact?20:30}px ${bottomGlow}px rgba(0,0,0,.86)`
-    :phase==="hero"
-      ?`inset 0 0 ${insetGlow}px rgba(0,0,0,.58),inset 0 ${isCompact?20:28}px ${topGlow}px rgba(255,255,255,.05),inset 0 -${isCompact?28:42}px ${isCompact?58:88}px rgba(0,0,0,.5),0 0 0 ${railBase}px rgba(5,15,12,.96),0 0 0 ${railBase+2}px rgba(218,156,48,${activeGold}),0 0 0 ${railBase+6}px rgba(0,191,255,.18),0 ${isCompact?20:28}px ${bottomGlow}px rgba(0,0,0,.84),0 0 ${isCompact?42:74}px rgba(0,140,255,.22)`
-      :`inset 0 0 ${insetGlow}px rgba(0,0,0,.58),inset 0 ${isCompact?20:28}px ${topGlow}px rgba(255,255,255,.045),inset 0 -${isCompact?28:42}px ${isCompact?58:88}px rgba(0,0,0,.5),0 0 0 ${railBase}px rgba(5,15,12,.96),0 0 0 ${railBase+2}px rgba(31,139,255,.30),0 0 0 ${railBase+6}px rgba(255,194,71,.08),0 ${isCompact?20:28}px ${bottomGlow}px rgba(0,0,0,.84),0 0 ${isCompact?38:64}px rgba(0,140,255,.16)`;
-  return {
-    position:"absolute",
-    top:pctCss(g.top),
-    left:pctCss(g.left),
-    right:pctCss(g.right),
-    bottom:pctCss(g.bottom),
-    background:"radial-gradient(ellipse at 50% 18%,rgba(26,62,115,.95) 0%,rgba(13,38,78,.99) 38%,rgba(6,20,46,.998) 70%,#030b1e 100%)",
-    border:`2px solid rgba(255,208,90,${borderAlpha})`,
-    borderRadius:"50%",
-    boxShadow,
-    animation:phase==="hero"&&!isCompact?"tableHeroGlow 2.5s ease-in-out infinite":undefined,
-    transition:"box-shadow .3s",
-    overflow:"hidden",
-    filter:`drop-shadow(0 0 ${isCompact?26:40}px rgba(0,191,255,.14)) drop-shadow(0 ${isCompact?13:22}px ${isCompact?22:34}px rgba(0,0,0,.72))`,
-  };
-}
-function feltRailStyle(numTables,kind="outer",geometry){
-  const g=geometry||feltGeometryFor(numTables);
-  return {
-    position:"absolute",
-    inset:kind==="outer"?g.railInset:g.innerInset,
-    borderRadius:"50%",
-    border:kind==="outer"?"2px solid rgba(231,236,243,.12)":"1px solid rgba(255,208,90,.14)",
-    background:kind==="outer"?"linear-gradient(180deg,rgba(231,236,243,.035),rgba(0,0,0,.06))":"radial-gradient(ellipse at 50% 0%,rgba(231,236,243,.045) 0%,transparent 52%)",
-    boxShadow:kind==="outer"?"0 0 0 1px rgba(0,0,0,.62),inset 0 0 0 1px rgba(255,208,90,.08)":"inset 0 0 18px rgba(0,0,0,.24)",
-    pointerEvents:"none",
-  };
-}
-function pointInsideFeltGeometry(pt,geom,margin=1.5){
-  return pt.x>=geom.left+margin&&pt.x<=100-geom.right-margin&&pt.y>=geom.top+margin&&pt.y<=100-geom.bottom-margin;
-}
-function seatAnchorPoint(layout,pos,key="seatAnchor"){
-  return layout.seatAnchors?.[pos]?.[key]||layout.seats?.[pos]||{x:50,y:50};
-}
-function seatActionPoint(layout,pos,{hasBoard=false}={}){
-  const key=hasBoard?"postflopBetAnchor":"preflopBetAnchor";
-  return seatAnchorPoint(layout,pos,key)||seatAnchorPoint(layout,pos,"betAnchor");
-}
-function blindAnchorPoint(layout,pos){
-  return seatAnchorPoint(layout,pos,"blindAnchor");
-}
-/* Le bouton D appartient au JOUEUR, pas au pot : il vit donc sur un anneau plus
-   EXTERNE que celui des mises, au même angle que son siège. Les deux ne peuvent
-   plus se superposer — c'était le dernier conflit du modèle précédent, où le
-   bouton et le tas du BTN se disputaient le même dégagement (recouvrement 22x22px,
-   soit toute la surface du bouton).
-   Le bouton est sur le BTN ; en HEADS-UP il n'y a pas de BTN, il est sur la SB. */
-function dealerAnchorPoint(layout,numTables=1,ringGeom=null){
-  const seats=layout?.seats||{};
-  const pos=seats.BTN?"BTN":"SB";
-  const seat=seats[pos]||{x:50,y:50};
-  const seatCount=Object.keys(seats).length||6;
-  const ell=trainerFeltEllipse(layout,numTables);
-  const {cx,cy,rx,ry}=ell;
-  if(isVerticalAxisSeat(seat)){
-    // Siège sur l'axe : son tas occupe une poche latérale — le bouton prend l'autre.
-    const chip=trainerChipRingPoint(layout,pos,{numTables,seatCount,markerType:"BET",ringGeom});
-    const side=chip&&chip.x>=seat.x?-1:1;
-    const dx=pocketOffsetPct(13,POCKET_DX_PX.DEALER,ringGeom?.areaW,ringGeom?.scale);
-    const dy=pocketOffsetPct(4,POCKET_DY_PX*.67,ringGeom?.areaH,ringGeom?.scale);
-    return {x:clampTrainingPoint(seat.x+side*dx),y:clampTrainingPoint(seat.y+(seat.y>=cy?-dy:dy))};
-  }
-  // Bouton D : MÊME anneau que les mises, mais décalé en ANGLE (un tiers de l'écart
-  // entre deux sièges). Il ne peut donc ni se retrouver sous le tas du BTN, ni
-  // atteindre celui du voisin — alors qu'un anneau plus externe le ramenait sur le
-  // bloc du siège (mesuré 13x22px).
-  const ang=Math.atan2((seat.y-cy)/(ry||1),(seat.x-cx)/(rx||1));
-  const f=chipRingFactor(seatCount,numTables);
-  // Sens du décalage : vers l'AVAL de l'ordre poker. Essayé dans l'autre sens pour
-  // éviter la blinde SB — mesuré sur 15 tirages, le taux de tables sans collision
-  // visible chute de 72% à 13% : le bouton vient alors se loger contre le tas du
-  // BTN lui-même. Le sens actuel est le bon, ne pas l'inverser.
-  const a2=ang+(2*Math.PI/Math.max(2,seatCount))*trainerDealerAngleOffset(numTables);
-  const m=markerApproach(seat,ell,{numTables,seatCount,markerType:"DEALER",ringGeom,layout});
-  return {x:clampTrainingPoint(cx+Math.cos(a2)*rx*f.x*m),y:clampTrainingPoint(cy+Math.sin(a2)*ry*f.y*m)};
-}
-function actionLabelAnchorPoint(layout,pos){
-  return seatAnchorPoint(layout,pos,"actionLabelAnchor");
-}
 /* ── ÉCHELLE DES OBJETS POSÉS SUR L'ANNEAU ──
    La géométrie de l'anneau est en POURCENTAGES du feutre : elle est donc
    invariante d'échelle, et une séparation angulaire vaut toujours la même
@@ -850,7 +113,10 @@ function useTrainerRingScale(){
   const state=useRef({el:null,ro:null,onResize:null});
   const measure=useCallback(el=>{
     if(!el)return;
-    const r=el.getBoundingClientRect();
+    /* Boîte de MISE EN PAGE, pas boîte peinte : une tuile mesurée pendant une
+       animation `scale()` donnerait une table à la mauvaise taille, et le
+       ResizeObserver ne se redéclenche pas quand la transformation se termine. */
+    const r={width:el.clientWidth,height:el.clientHeight};
     const h=r.height||RING_SCALE_REF_HEIGHT;
     const s=Math.min(1,Math.max(RING_SCALE_FLOOR,h/RING_SCALE_REF_HEIGHT));
     el.style.setProperty("--pf-ring-scale",s.toFixed(3));
@@ -883,67 +149,6 @@ function useTrainerRingScale(){
   // montage, un observateur témoin posé sur le MÊME nœud se déclenchant, lui,
   // normalement — donc des marqueurs qui ne suivaient plus le redimensionnement.
   return [ref,geom];
-}
-function pointInsideZone(pt,zone){
-  return pt.x>=zone.xMin&&pt.x<=zone.xMax&&pt.y>=zone.yMin&&pt.y<=zone.yMax;
-}
-function pointDistance(a,b){
-  if(!a||!b)return Infinity;
-  const dx=(a.x||0)-(b.x||0),dy=(a.y||0)-(b.y||0);
-  return Math.sqrt(dx*dx+dy*dy);
-}
-function resolveTrainerActionPoint(layout,pos,{hasBoard=false,numTables=1,ringGeom=null,markerType="BET"}={}){
-  const seat=layout.seats?.[pos]||{x:50,y:50};
-  const seatCount=Object.keys(layout.seats||{}).length||6;
-  const ring=trainerChipRingPoint(layout,pos,{numTables,seatCount,markerType,ringGeom});
-  // Repli : layout sans géométrie exploitable (anneaux mobiles figés).
-  if(!ring)return {x:clampTrainingPoint(pointTowardCenter(seat,.27).x),y:clampTrainingPoint(pointTowardCenter(seat,.27).y)};
-  let pt={...ring};
-  // Le board occupe une BANDE horizontale au centre du feutre : les rayons qui la
-  // traversent (sièges des flancs) doivent poser leur tas juste en dehors. C'est
-  // la SEULE correction qui subsiste — tout le reste est garanti par l'anneau.
-  const collisionZone=trainerBoardCollisionZone(hasBoard,numTables);
-  if(pointInsideZone(pt,collisionZone)){
-    pt=clampPointOutsideBoard(pt,seat,collisionZone,3);
-  }
-  return {x:clampTrainingPoint(pt.x),y:clampTrainingPoint(pt.y)};
-}
-/* La blinde postée EST la mise du joueur sur la street : elle vit donc sur le même
-   anneau, au même point que son tas. C'est aussi ce qui règle un double affichage
-   ancien — un joueur qui ouvrait montrait DEUX tas, sa blinde et son open, alors
-   que son engagement total est un seul montant (le rendu n'affiche désormais que
-   l'un des deux, cf. seatShowsChips). */
-function resolveTrainerBlindPoint(layout,pos,numTables=1,ringGeom=null){
-  return resolveTrainerActionPoint(layout,pos,{hasBoard:false,numTables,ringGeom,markerType:"BLIND"});
-}
-/* ── ENTRÉE UNIQUE DU PLACEMENT DES MARQUEURS DE SIÈGE ─────────────────────
-   Mise, blinde postée et bouton dealer partagent une seule géométrie : même
-   ellipse, même angle de siège, même budget de dégagement, seul le type change
-   (rayon propre, et pour le dealer un décalage angulaire). Les trois fonctions
-   ci-dessus restent le détail d'implémentation ; c'est par ici qu'on passe.
-   Tout ce qui affiche la table du Trainer — 1T comme multi, GTO comme Exploit,
-   Spot / Street / Full Hand / Session / Mix — hérite donc du même placement. */
-function getSeatRelativeMarkerPosition({layout,pos,markerType="BET",numTables=1,hasBoard=false,ringGeom=null,heroPos=null,avatarPx=0,avatarHeroPx=0}={}){
-  if(!layout)return {x:50,y:50};
-  const seats=layout.seats||{};
-  const common={
-    seats,numTables,hasBoard,ringGeom,heroPos,avatarPx,avatarHeroPx,
-    geometry:layout.tableGeometry,
-    isMobile:/mobile/i.test(layout.name||""),
-    potYByCount:WEB_POT_Y_BY_COUNT,
-    potYPreflopByCount:WEB_POT_Y_PREFLOP_BY_COUNT,
-    boardYByCount:WEB_BOARD_Y_BY_COUNT,
-  };
-  if(markerType==="DEALER"){
-    // Le bouton est sur le BTN ; en heads-up il n'y a pas de BTN, il est sur la SB.
-    const owner=seats.BTN?"BTN":"SB";
-    const d=trainerDealerPoint({...common,pos:owner});
-    return d?{x:d.x,y:d.y}:{x:50,y:50};
-  }
-  const p=trainerMarkerPoint({...common,pos,markerType});
-  /* `mode` / `deviationDeg` voyagent jusqu'au DOM (data-marker-*) : un audit
-     qui voit un badge sur des cartes doit pouvoir dire POURQUOI il y est. */
-  return p?{x:p.x,y:p.y,mode:p.mode,deviationDeg:p.deviationDeg}:{x:50,y:50};
 }
 
 
@@ -2177,7 +1382,7 @@ function generateDynamicSpots(count=50,f={}){
       return{id:`dyn_${_id++}`,cat:"RFI",street:"Preflop",fmt,hpos,vpos,vtype,stack,
         hand,board:[],pot:1.5,toCall:0,
         desc:`${hpos} - ${hand[0].r}${hand[0].s}${hand[1].r}${hand[1].s} - Open ou fold ?`,
-        acts:[{id:"FOLD",l:"Fold",s:"0bb"},{id:"BET33",l:`Open ${sz}`,s:"Standard"},{id:"BET75",l:"Open 3bb",s:"Large"}],
+        acts:[{id:"FOLD",l:"Fold",s:"0bb"},{id:"BET33",l:`Open ${sz}`,s:"Standard"},{id:"BET75",l:hpos==="SB"?"Open 4bb":"Open 3bb",s:"Large"}],
         ok,best:ok===0?"Fold":`Open ${sz}`,
         freq:ok===0?{FOLD:80,BET33:15,BET75:5}:{FOLD:5,BET33:75,BET75:20},
         ev:ok===0?{FOLD:0,BET33:-.2,BET75:-.3}:{FOLD:0,BET33:+(0.4+v*.08).toFixed(2),BET75:+(0.35+v*.06).toFixed(2)},
@@ -2641,7 +1846,8 @@ function buildQ(f,mode,opts={}){
   // positions (l'AI queue peut en produire hors-format), puis stamper nplayers → le rendu
   // hero-centric affiche le bon nombre de sièges et le héros est toujours présent.
   const fitsSize=s=>{if(!s)return false;if(!f.nplayers||!POSITIONS_BY_SIZE[f.nplayers])return true;const p=POSITIONS_BY_SIZE[f.nplayers];return p.includes(s.hpos)&&(!s.vpos||p.includes(s.vpos));};
-  const stampNplayers=arr=>{if(f.nplayers)arr.forEach(s=>{if(s){s.nplayers=f.nplayers;s.fmt=coherentTableFormat(s.fmt,f.nplayers);}});return arr;};
+  const stampNplayers=arr=>{if(f.nplayers)arr.forEach(s=>{if(s){s.nplayers=f.nplayers;s.fmt=coherentTableFormat(s.fmt,f.nplayers);}});
+    return arr.map(s=>s?mergeIdenticalActions(s,buildSpotContext(s),(s.nplayers&&POSITIONS_BY_SIZE[s.nplayers])||TRAINER_POS_ORDER):s);};
   const fitAi=aiQueue.filter(fitsSize);
   if(fitAi.length)return stampNplayers(fitAi.slice(0,lim));
   const fitPool=pool.filter(fitsSize);
@@ -3006,7 +2212,7 @@ function PushFoldFeedbackCard({spot,compact=false}){
    - validateTrainerSpot : agrège tout + renvoie le contexte calculé.
 ═══════════════════════════════════════════════════════════════════════ */
 const TRAINER_POS_ORDER=["UTG","HJ","CO","BTN","SB","BB"];        // ordre d'action préflop
-const TRAINER_POSTFLOP_ORDER=["SB","BB","UTG","HJ","CO","BTN"];   // ordre d'action postflop (IP = dernier)
+const TRAINER_POSTFLOP_ORDER=["SB","BB","UTG","UTG+1","MP","LJ","HJ","CO","BTN"];   // ordre d'action postflop (IP = dernier)
 const TRAINER_BLINDS={SB:0.5,BB:1};
 function parseStackBb(s){const n=parseFloat(s);return Number.isFinite(n)&&n>0?n:100;}
 function blindOf(pos){return TRAINER_BLINDS[pos]||0;}
@@ -3135,7 +2341,10 @@ function buildSpotContext(spot){
     A.push({position:vpos,actionType:"BET",amountBb:roundBb(toCall),potAfterAction:roundBb(spot.pot||0),street});
     return{preActions:A,facing:{kind:isFlop?"cbet":"bet",label:isFlop?"C-Bet":"Bet",amount:roundBb(toCall),position:vpos},heroCommitted:0};
   }
-  A.push({position:vpos,actionType:"CHECK",amountBb:0,potAfterAction:roundBb(spot.pot||0),street});
+  /* Le vilain n'a pu checker que s'il parle AVANT Hero : hors de position, Hero
+     ouvre la street et personne n'a encore agi. */
+  if(TRAINER_POSTFLOP_ORDER.indexOf(vpos)<TRAINER_POSTFLOP_ORDER.indexOf(hpos))
+    A.push({position:vpos,actionType:"CHECK",amountBb:0,potAfterAction:roundBb(spot.pot||0),street});
   return{preActions:A,facing:null,heroCommitted:0};
 }
 
@@ -3456,39 +2665,7 @@ function useDisplayedPot(enginePot,numTables=1,roundKey=null){
   return [projectDisplayedPot(enginePot,collect,collect?collect.landsAt-1:0),!!collect&&collect.sweep,collect];
 }
 
-/* Jetons en vol vers le pot, UN PAR CONTRIBUTEUR, partant de SON ancre de mise.
-   L'ancien vol partait d'un point fixe (`.chip-hero-fly` cale a bottom:22%/
-   left:48%) : il ne disait donc pas qui avait paye, ce que le §9 demande. */
-function CollectChips({chips=[],pot,anchorOf,numTables=1}){
-  if(!chips.length||!pot)return null;
-  return chips.map((c,i)=>{
-    const a=anchorOf(c.pos);
-    if(!a)return null;
-    return(
-      <div key={`collect-${c.pos}-${i}`} className="pf-chip-collect" data-seat={c.pos}
-        style={{
-          left:`${a.x}%`,top:`${a.y}%`,
-          "--pf-collect-dx":`${pot.x-a.x}%`,
-          "--pf-collect-dy":`${pot.y-a.y}%`,
-          "--pf-collect-ms":`${cineDuration("chipTravel",numTables)+cineDuration("potCollect",numTables)}ms`,
-          animationDelay:`${i*28}ms`,
-        }}>
-        <span>{c.amount}bb</span>
-      </div>
-    );
-  });
-}
 
-function ChipAnimation({event,compact=false}){
-  if(!event)return null;
-  const cls=`chip-animation ${event.playerId==="hero"?"chip-from-hero":"chip-from-villain"} ${event.actionType==="ALLIN"?"chip-allin":""}`;
-  return(
-    <div key={event.id} className={cls} style={{"--from-x":`${event.fromX??50}%`,"--from-y":`${event.fromY??50}%`}}>
-      <span>{event.label||event.amountLabel}</span>
-      {!compact&&event.amountLabel&&<em>{event.amountLabel}</em>}
-    </div>
-  );
-}
 
 /* ── Analyse post-main (Full Hand) — estimation heuristique par street ──
    Pas de solution GTO multi-street exacte : grading basé sur l'agressivité,
@@ -3561,25 +2738,18 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   // bas du board et le haut des cartes. Ancrage bas (transformOrigin) → réduire ne
   // fait DESCENDRE que le haut des cartes (l'avatar ne bouge pas), ouvrant la zone
   // libre board→cartes (§1) sans jamais rétrécir le board. 1=aucune réduction.
-  const[heroCardScale,setHeroCardScale]=useState(1);
   // §28 CFR postflop — pré-solve en arrière-plan (worker). cfrTick force le re-render
   // quand la solution CFR remplace l'heuristique ; cfrSolving pilote l'indicateur.
   const[cfrTick,setCfrTick]=useState(0);
   const[cfrSolving,setCfrSolving]=useState(false);
   const cfrSpotRef=useRef(null);
-  const[chipAnim,setChipAnim]=useState(null);       // legacy: chip-fly centré
-  const[heroChip,setHeroChip]=useState(null);       // chip fly depuis hero
-  const[vilChip,setVilChip]=useState(null);         // chip fly depuis villain
-  const[chipMove,setChipMove]=useState(null);
   const[potAnim,setPotAnim]=useState(false);        // pulse pot
-  const[potDelta,setPotDelta]=useState(null);
   const[currentPotBb,setCurrentPotBb]=useState(()=>roundBb(spot?.pot||1.5));
   const[activePlayerId,setActivePlayerId]=useState("hero");
   const[tableAction,setTableAction]=useState(null);
   const[handLog,setHandLog]=useState([]);
   const[heroFeedback,setHeroFeedback]=useState(null);
   const[boardKey,setBoardKey]=useState(0);          // remount board pour animation
-  const[phaseFlash,setPhaseFlash]=useState(false);  // flash quand phase change
   const[errorFlash,setErrorFlash]=useState(false);
   const[errorBtn,setErrorBtn]=useState(null);
   const[timerPct,setTimerPct]=useState(100);
@@ -3700,6 +2870,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
      PAR SPOT : « ↺ Rejouer » relance le coup complet, il ne doit pas faire
      reparler un siège qui a déjà parlé — ni lui faire payer deux fois. */
   const extrasResolvedRef=useRef(null);
+  const answerLockRef=useRef(null),replyLockRef=useRef(null);
   const fhIdForPos=p=>fhSeatMapRef.current?.byPos?.[p]
     ??(p===spot?.hpos?"hero":p===spot?.vpos?"villain":null);
   const fhPosForId=id=>fhSeatMapRef.current?.byId?.[id]
@@ -3991,12 +3162,13 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   useEffect(()=>{
     animQRef.current?.cancel(); // §63 : coupe toute révélation Villain en cours du spot précédent
     clearAnimTimers(); // §61 : annule les timers d'animation jetons/pot du spot précédent
+    answerLockRef.current=null;replyLockRef.current=null;
     setAnswered(null);setShowSpotMacaron(false);setTl([]);setVact(null);setHeroReply(null);setPhase("hero");setDk(k=>k+1);
     setErrorFlash(false);setErrorBtn(null);setTimerPct(100);setShowToast(spotImpossible?"Spot invalide detecte - generation d'une nouvelle main":null);
-    setHeroChip(null);setVilChip(null);setChipMove(null);setPotAnim(false);setPhaseFlash(false);
+    setPotAnim(false);
     const basePot=roundBb(spot?.pot||1.5);
     currentPotRef.current=basePot;settledRef.current=false;
-    setCurrentPotBb(basePot);setPotDelta(null);setActivePlayerId("hero");
+    setCurrentPotBb(basePot);setActivePlayerId("hero");
     setTableAction(null);setHandLog([]);setHeroFeedback(null);
     setBoardKey(k=>k+1); // re-déclenche animation des cartes du board
     setSolOpen(false); // ferme l'overlay solution mobile
@@ -4053,50 +3225,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     },80);
     return()=>{if(timerRef.current){clearInterval(timerRef.current);timerRef.current=null;}};
   },[spot,timerSec,pausedNow,answered]);
-
-  // §1 — Calcul DYNAMIQUE de l'échelle des cartes Hero (1T uniquement ; le multi a
-  // ses propres tailles compactes). On mesure l'espace réel board→cartes et on réduit
-  // les cartes (ancrage bas) juste ce qu'il faut pour dégager une zone libre sous le
-  // board — jamais plus (borne basse 0.62). Idempotent : la hauteur mesurée est
-  // dé-scalée via heroCardScaleRef avant recalcul → pas d'oscillation. Recalcule au
-  // changement de spot/street/phase et au redimensionnement.
-  React.useLayoutEffect(()=>{
-    if(numTables!==1){ setHeroCardScale(1); return; }
-    const root=document.querySelector('.t1-table-area');
-    if(!root)return;
-    const measure=()=>{
-      const board=root.querySelector('.pf-board-zone');
-      const wrap=[...root.querySelectorAll('.hero-card-wrap')].filter(el=>el.offsetParent!==null)[0];
-      if(!board||!wrap){ setHeroCardScale(1); return; }
-      const wr=wrap.getBoundingClientRect();
-      if(!wr.height){ return; }
-      const br=board.getBoundingClientRect();
-      // Updater FONCTIONNEL : `cur` = échelle réellement appliquée au DOM mesuré →
-      // hauteur naturelle = wr.height/cur (idempotent, aucun état parallèle à
-      // désynchroniser).
-      setHeroCardScale(cur=>{
-        cur=cur||1;
-        const baseH=wr.height/cur;          // hauteur naturelle (dé-scalée)
-        const baseTop=wr.bottom-baseH;      // haut des cartes à l'échelle 1
-        const targetTop=br.bottom+10;       // 10px de zone libre sous le board (§1)
-        let s=1;
-        if(baseTop<targetTop){ s=Math.max(0.62,Math.min(1,(wr.bottom-targetTop)/baseH)); }
-        s=Math.round(s*100)/100;
-        return Math.abs(s-cur)>0.015 ? s : cur;
-      });
-    };
-    // Mesure SYNCHRONE (pas de requestAnimationFrame : rAF est gelé quand l'onglet
-    // est masqué). Le board arrive de façon ASYNCHRONE (animation de distribution) ;
-    // le MutationObserver (microtâche, actif même onglet masqué) recalcule dès qu'il
-    // apparaît/disparaît. Idempotent → converge sans boucle.
-    measure();
-    const mo=new MutationObserver(measure);
-    mo.observe(root,{childList:true,subtree:true});
-    const ro=new ResizeObserver(measure);
-    ro.observe(root);
-    window.addEventListener('resize',measure);
-    return ()=>{ mo.disconnect(); ro.disconnect(); window.removeEventListener('resize',measure); };
-  },[numTables,dk,spot]);
 
   // ── §28 CFR POSTFLOP — pré-solve en arrière-plan (worker), flop/turn/river HU hero-leads ──
   // Le spot reste jouable immédiatement (solution heuristique). Quand le worker rend
@@ -4166,46 +3294,23 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     return "tl-bet";
   }
 
-  function fireChip(label){
-    setChipAnim(label);
-    schedAnim(()=>setChipAnim(null),600);
-  }
-  function fireHeroChip(label){
-    setHeroChip(label);
-    schedAnim(()=>setHeroChip(null),550);
-    // Pot pulse quand chip arrive
+  function pulsePot(){
     schedAnim(()=>{setPotAnim(true);schedAnim(()=>setPotAnim(false),450);},380);
-  }
-  function fireVilChip(label){
-    setVilChip(label);
-    schedAnim(()=>setVilChip(null),550);
-    schedAnim(()=>{setPotAnim(true);schedAnim(()=>setPotAnim(false),450);},380);
-  }
-  function triggerPhaseFlash(){
-    setPhaseFlash(true);
-    schedAnim(()=>setPhaseFlash(false),400);
   }
 
   function setPotWithDelta(next,delta){
     currentPotRef.current=roundBb(next);
     setCurrentPotBb(currentPotRef.current);
     if(delta>0){
-      const d={id:Date.now()+Math.random(),amount:roundBb(delta)};
-      setPotDelta(d);
       setPotAnim(true);
       schedAnim(()=>setPotAnim(false),450);
-      schedAnim(()=>setPotDelta(x=>x?.id===d.id?null:x),780);
     }
   }
 
-  function seatCoordFor(pos){
-    const layout=getTrainingLayout(numTables,isMobile);
-    return layout.seats[pos]||{x:50,y:50};
-  }
 
   function finishTable(){
     setActivePlayerId(null);
-    triggerPhaseFlash();
+    
     setPhase("done");
     // Si une main complète enchaîne (Full Hand), on diffère le settlement de la table
     // jusqu'à la fin du coup (sinon le batch multi-table avancerait pendant le jeu).
@@ -4294,24 +3399,10 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
          qui est le tas total posé devant lui. */
       const versLePot=roundBb(actionEvent.potContribution??amountBb);
       setPotWithDelta(potAfter,versLePot);
-      const from=seatCoordFor(position);
-      const move={id:Date.now()+Math.random(),playerId,actionType,fromX:from.x,fromY:from.y,label:actionType==="ALLIN"?"ALL-IN":trainerActionVerb(actionType),amountLabel:`+${versLePot}bb`};
-      setChipMove(move);
-      setTimeout(()=>setChipMove(x=>x?.id===move.id?null:x),720);
     }
     return{actionType,amountBb,potAfter,sizingLabel,displayLabel,fullDisplayLabel,actionEvent};
   }
 
-  function compactActionLine(){
-    const rows=handLog.map(a=>`${a.position} ${a.actionType==="BET"||a.actionType==="OPEN"||a.actionType==="RAISE"||a.actionType==="3BET"||a.actionType==="4BET"||a.actionType==="5BET"||a.actionType==="ALLIN"?`${trainerActionVerb(a.actionType)} ${roundBb(a.displayAmount??a.amountBb)}bb`:trainerActionVerb(a.actionType)}`);
-    if(activePlayerId==="hero"&&answered===null)rows.push(`${spot.hpos} decision`);
-    if(activePlayerId==="hero"&&phase==="hero_reply")rows.push(`${spot.hpos} decision`);
-    /* « qui réfléchit » n'est plus forcément le vilain désigné : en coup
-       complet à trois, c'est le siège dont c'est le tour. */
-    if(activePlayerId&&activePlayerId!=="hero")rows.push(`${fhPosForId(activePlayerId)||spot.vpos} thinking`);
-    const visible=numTables>=2?rows.slice(-3):rows;
-    return visible.join(" -> ");
-  }
 
   function renderHeroFeedback(){
     if(!heroFeedback)return null;
@@ -4371,7 +3462,10 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   }
 
   function handleHeroAct(i){
-    if(answered!==null)return;
+    /* `answered` ne change qu'au rendu suivant : deux clics dans le même instant
+       passaient tous les deux et jouaient deux actions pour une seule décision. */
+    if(answered!==null||answerLockRef.current===spot)return;
+    answerLockRef.current=spot;
     if(timerRef.current)clearInterval(timerRef.current);
     const a=spot.acts[i];
     const isCorrect=i===spot.ok;
@@ -4428,8 +3522,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     }
     // Chip animation depuis hero si hero mise
     if(a.id!=="FOLD"&&a.id!=="CHECK"&&a.id!=="CHECK_BACK"){
-      fireHeroChip(a.l);
-      fireChip(a.l); // legacy centré aussi
+      pulsePot();
     }
     if(a.id==="FOLD"){finishTable();return;}
     const forceFullAfterPreflopCall=/^pre/i.test(spot?.street||"")&&heroCommit.actionType==="CALL";
@@ -4446,7 +3539,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       if(roundDecision.startFullHand)setTimeout(()=>startFullHand(),850);
       return;
     }
-    triggerPhaseFlash();
+    
     setPhase("villain_thinking");
     setActivePlayerId("villain");
     setThinking(true);
@@ -4471,8 +3564,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       setVact(v);setThinking(false);
       setTl(t=>[...t,{pos:spot.vpos,act:v.action,lbl:v.label,hero:false,amt:vilCommit.amountBb}]);
       if(v.action!=="FOLD"&&v.action!=="CHECK"&&v.action!=="WIN"){
-        fireVilChip(v.label);
-        fireChip(v.label);
+        pulsePot();
       }
       if(v.action==="WIN"||v.action==="FOLD"||v.action==="CHECK"||v.action==="CALL"||a.id==="ALLIN"){
         // Main complète si Hero a continué et le vilain reste en jeu (call/check)
@@ -4481,7 +3573,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         finishTable();
         if(goFull)setTimeout(()=>startFullHand(),1500);
       } else {
-        triggerPhaseFlash();setPhase("hero_reply");setActivePlayerId("hero");
+        setPhase("hero_reply");setActivePlayerId("hero");
       }
     };
     animQRef.current.enqueue([
@@ -4491,6 +3583,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   }
 
   function handleHeroReply(act){
+    if(phase!=="hero_reply"||replyLockRef.current===vact)return;
+    replyLockRef.current=vact;
     vibrate(VIB.tap);
     const replyLabel=act==="CALL"?"Call":act==="FOLD"?"Fold":"Raise";
     /* ── LA RÉPONSE D'HERO PASSE PAR LES MÊMES BORNES (C4/C7) ───────────────
@@ -4515,7 +3609,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       callAmount:act==="CALL"?ctxReponse.toCall:undefined,stackOverride:ctxReponse.maxTo});
     setHeroReply(act);
     setTl(t=>[...t,{pos:spot.hpos,act:act,lbl:replyLabel,hero:true,amt:replyCommit.amountBb}]);
-    if(act!=="FOLD"&&act!=="CALL")fireHeroChip(act==="RAISE"?"Raise":"Bet");
+    if(act!=="FOLD"&&act!=="CALL")pulsePot();
     if(act==="FOLD"||act==="CALL"){
       // Hero call qui clôt le préflop → on enchaîne sur la main complète (Full Hand)
       const goFull=act==="CALL"&&!playingFull&&(autoFull.current||/^pre/i.test(spot?.street||""));
@@ -4525,7 +3619,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       return;
     }
     // Hero a relancé → vilain répond une dernière fois avant fin de spot
-    setThinking(true);triggerPhaseFlash();setPhase("villain_thinking");setActivePlayerId("villain");
+    setThinking(true);setPhase("villain_thinking");setActivePlayerId("villain");
     const delay=villainThinkDelay(spot.vtype,"RAISE",trainerMode);
     // Révélation via l'AnimationQueue (§62/63) : annulée si le spot change.
     animQRef.current.enqueue([
@@ -4539,14 +3633,13 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         setThinking(false);
         setTl(t=>[...t,{pos:spot.vpos,act:v2.action,lbl:v2.label,hero:false,amt:v2Commit.amountBb}]);
         if(v2.action!=="FOLD"&&v2.action!=="CHECK"&&v2.action!=="WIN"){
-          fireVilChip(v2.label);fireChip(v2.label);
+          pulsePot();
         }
         finishTable();
       }},
     ]);
   }
 
-  function fhFireChip(lbl){fireChip(lbl);}
 
   /* ── MOTEUR DE MAIN COMPLÈTE (fullHandEngine) ──
      Le Héro joue TOUT le coup street par street contre le Villain, avec de vraies
@@ -4644,7 +3737,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         setFhVilThink(false);
         const after=fhPlayVillain(fhStateRef.current,fhVillainPolicy);
         const dernier=[...after.history].reverse().find(h=>h.actor===acteur);
-        if(dernier&&dernier.action!=="CHECK"&&dernier.action!=="FOLD"){fireVilChip(dernier.action);fireChip(dernier.action);}
+        if(dernier&&dernier.action!=="CHECK"&&dernier.action!=="FOLD"){pulsePot();}
         fhSync(after);
         fhAdvanceVillain(); // un adversaire peut reparler en premier sur la street suivante
       }},
@@ -4906,7 +3999,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     else if(ui==="BET")action={type:"BET",amount:montant!=null?montant:(m?m.demiPot:st.minBet)};
     else action={type:"BET",amount:montant!=null?montant:(m?m.pot:st.minBet)}; // bouton "PSB"
     const ev=fhEvaluate(st,ui==="RAISE"?"BET":ui,false); // PSB = BET pot ; évalue AVANT d'appliquer
-    if(ui!=="CHECK"&&ui!=="FOLD")fhFireChip(ui==="BET"?"Bet ½":"Bet PSB");
+    if(ui!=="CHECK"&&ui!=="FOLD")pulsePot();
     const after=fhApplyAction(st,"hero",action);
     fhSync(after);
     fhAfterHeroDecision(ev,st.street,()=>fhAdvanceVillain());
@@ -4922,7 +4015,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     else if(ui==="CALL")action={type:"CALL"};
     else action={type:"RAISE",amount:montant!=null?montant:(m?m.raiseTo:undefined)};
     const ev=fhEvaluate(st,ui,true); // face à une mise
-    if(ui!=="FOLD")fhFireChip(ui==="CALL"?"Call":"Raise");
+    if(ui!=="FOLD")pulsePot();
     const after=fhApplyAction(st,"hero",action);
     fhSync(after);
     fhAfterHeroDecision(ev,st.street,()=>fhAdvanceVillain());
@@ -5048,143 +4141,11 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   // Le MOBILE multi reste statique (hors périmètre : mobile = 1T uniquement).
   const heroCentric=numTables===1||!isMobile;
   const seatOrder=(heroCentric&&spot?.nplayers&&POSITIONS_BY_SIZE[spot.nplayers])?POSITIONS_BY_SIZE[spot.nplayers]:TRAINING_SEAT_ORDER;
-  const trainingLayout=useMemo(()=>{
-    if(!heroCentric)return getTrainingLayout(numTables,isMobile);
-    // Sièges = rings hero-centric (% du conteneur → même source pour 1T et multi web) ;
-    // géométrie du feutre = celle du mode courant (le multi a un feutre plus plat).
-    const cfgVizBase=isMobile?TRAINER_VISUAL_1T_MOBILE
-      :numTables===1?TRAINER_VISUAL_1T
-      :numTables===2?TRAINER_VISUAL_2T
-      :numTables===3?TRAINER_VISUAL_3T
-      :TRAINER_VISUAL_4T;
-    const positions=(spot?.nplayers&&POSITIONS_BY_SIZE[spot.nplayers])?POSITIONS_BY_SIZE[spot.nplayers]:POSITIONS_BY_SIZE[6];
-    // Géométrie STANDARD (feutre étroit) : 1T WEB uniquement. En multi le
-    // conteneur de chaque table est déjà petit → on garde la géométrie multi
-    // (TRAINER_VISUAL_2T/3T/4T, plus large, qui remplit le conteneur) sinon
-    // l'anneau devient minuscule et les avatars se chevauchent. Les sièges
-    // restent calculés sur l'ellipse de CETTE géométrie (répartis, sur l'anneau).
-    const geoByCount=(!isMobile&&numTables===1)?WEB_GEOMETRY_BY_COUNT[positions.length]:null;
-    // anchorOverrides FORCÉ VIDE : les configs desktop (TRAINER_VISUAL_1T..4T)
-    // portent des ancres SB/BB/dealer/mises CODÉES EN DUR pour le layout STATIQUE
-    // à 6 sièges. En hero-centric dynamique, SB/BB ne sont plus à ces places →
-    // les blinds/mises doivent être DÉRIVÉES du siège réel (pointTowardCenter),
-    // pas prises dans ces overrides. Le mobile a toujours anchorOverrides:{}, d'où
-    // ses blinds correctes ; on aligne le web dessus.
-    const cfgViz={...cfgVizBase,...(geoByCount?{tableGeometry:geoByCount}:{}),anchorOverrides:{}};
-    // "table" = vue canonique (Hero à sa position) ; "hero" = hero-centric (bas-centre).
-    const canonical=heroLayout==="table";
-    // Structures dont les sièges sont calculés sur l'anneau (ex. 7-max) — web only.
-    const ellipseBase=(!isMobile&&!canonical)?WEB_ELLIPSE_BY_COUNT[positions.length]:null;
-    // MULTI : le feutre de chaque table est plat → les sièges du haut, posés sur
-    // l'ellipse, plongeaient leur plaque sur le pot (chevauchement 15-20px). On
-    // remonte les sièges vers le rail (ringFactorY plus haut) : ça dégage le centre
-    // (pot/board) ET rapproche les joueurs de l'anneau doré comme demandé (§2).
-    /* MULTI : le HERO retrouve le rayon de tout le monde.
-       `heroDrop` (0.665) existait parce que le siège était ancré par une fraction
-       de la hauteur de son BLOC : celui du Hero est le plus haut de la table
-       (cartes ouvertes grand format + plaque), il fallait donc le rentrer pour
-       qu'il ne déborde pas. Depuis que l'ancrage se fait par le CENTRE DE
-       L'AVATAR, cette compensation n'a plus d'objet — et elle devenait nuisible :
-       elle laissait le Hero à ρ=0.665 quand ses voisins étaient à 0.93, soit
-       visiblement « enfoncé dans le tapis », exactement le défaut du §1.
-       On l'aligne donc sur `ringFactorY` : TOUS les avatars, Hero compris, sont
-       sur l'anneau doré, quelle que soit la position du Hero (§12). */
-    const ellipse=(ellipseBase&&numTables>=2)
-      ?(()=>{const ry=Math.min(0.96,(ellipseBase.ringFactorY??0.84)+0.06);
-             return {...ellipseBase,ringFactorY:ry,heroDrop:ry};})()
-      :ellipseBase;
-    const seats=computeHeroCentricSeats(positions,spot?.hpos,cfgViz.tableGeometry,{web:!isMobile,canonical,ellipse});
-    const layout=createTrainingTableLayout(isMobile?"1T-mobile-dyn":`${numTables}T-web-dyn`,seats,cfgViz);
-    // P1 (mission premium) : ZONE POT ≠ ZONE MISES. Les mises des sièges du HAUT
-    // sont déportées en diagonale (jamais sur la colonne centrale x50 où vivent
-    // le pot et la plaque) → plus aucun chevauchement pot/mise/board.
-    Object.entries(layout.seatAnchors).forEach(([p,a])=>{
-      const st=seats[p]; if(!st||st.y>22)return;
-      const bx=st.x<=40?st.x+9:st.x>=60?st.x-9:st.x+14;
-      const bpt={x:bx,y:st.y+16};
-      a.betAnchor={...bpt};a.preflopBetAnchor={...bpt};a.postflopBetAnchor={...bpt};
-      a.blindAnchor={x:bx,y:st.y+14};
-      a.actionLabelAnchor={x:bx+4,y:st.y+22};
-    });
-    return layout;
-  },[heroCentric,numTables,isMobile,spot?.nplayers,spot?.hpos,heroLayout]);
   // Mobile portrait : le board doit tenir dans ~360px → taille selon nb de cartes
   const boardCount=playingFull?fhVisBoard.length:(spot.board||[]).length;
-  const hasVisibleBoard=boardCount>0;
-  /* ── CENTRE DE LA TABLE ET TAILLE DE LA ZONE (§5) ────────────────────────
-     La direction « vers le centre » d'un siège se calcule contre le centre du
-     FEUTRE, pas contre celui du pot : le pot se déplace d'une street à l'autre
-     (préflop il est plus bas, postflop il remonte au-dessus du board), et une
-     grappe de siège qui pivoterait au changement de street serait illisible.
-     Le feutre, lui, ne bouge pas.
-
-     La taille de la zone en PIXELS est indispensable : un vecteur unitaire
-     exprimé en pourcentages d'un conteneur non carré ne pointe pas là où on
-     croit (piège déjà documenté dans trainerTableGeometry). */
-  const feltCentrePct=useMemo(()=>{
-    const g=trainingLayout.tableGeometry||{};
-    return {x:((g.left||0)+(100-(g.right||0)))/2,y:((g.top||0)+(100-(g.bottom||0)))/2};
-  },[trainingLayout.tableGeometry]);
-  /* Largeur du FEUTRE en px — la grandeur à laquelle se rapportent les objets
-     qu'on pose dessus (§22/§23 : des ratios, pas des pixels). */
-  const feltWidthPx=useMemo(()=>{
-    const g=trainingLayout.tableGeometry||{};
-    const w=ringGeom?.areaW>0?ringGeom.areaW:0;
-    return w>0?w*(100-(g.left||0)-(g.right||0))/100:0;
-  },[ringGeom?.areaW,trainingLayout.tableGeometry]);
-  /* Taille PEINTE du médaillon, telle qu'elle sera rendue. La géométrie doit
-     décrire le même objet que le rendu : c'est le sens de §7/§23, et l'écart
-     entre les deux se paie en mises repoussées vers le pot. En mosaïque le
-     médaillon suit encore son jeton de densité, donc on ne passe rien. */
-  const avatarPaintedPx=useMemo(()=>numTables===1?trainerAvatarPaintedPx({feltW:feltWidthPx}):0,[numTables,feltWidthPx]);
-  const avatarHeroPaintedPx=useMemo(()=>numTables===1?trainerAvatarPaintedPx({feltW:feltWidthPx,hero:true}):0,[numTables,feltWidthPx]);
-  const seatAreaPx=useMemo(()=>({
-    w:ringGeom?.areaW>0?ringGeom.areaW:800,
-    h:ringGeom?.areaH>0?ringGeom.areaH:800/trainerZoneAspect(numTables,trainingLayout.tableGeometry),
-  }),[ringGeom?.areaW,ringGeom?.areaH,numTables,trainingLayout.tableGeometry]);
-  /* Ancres du CENTRE — resolues une seule fois : le pot et le board sont peints
-     ici, et la geometrie des mises vise exactement le meme point. Le couloir est
-     calcule a partir du bloc du siege haut et de celui du Hero (cf.
-     trainerCentreLayout) ; les tables historiques ne servent plus que de repli
-     au tout premier rendu, avant la premiere mesure. */
-  const centreAnchors=trainerCentreAnchorsFelt({
-    seats:trainingLayout.seats,heroPos:spot?.hpos,numTables,hasBoard:hasVisibleBoard,
-    ringGeom,geometry:trainingLayout.tableGeometry,isMobile,seatCount:seatOrder.length,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx,
-    potYByCount:WEB_POT_Y_BY_COUNT,potYPreflopByCount:WEB_POT_Y_PREFLOP_BY_COUNT,boardYByCount:WEB_BOARD_Y_BY_COUNT,
-  });
-  /* Couloir libre entre le siège du haut et le Hero. Il ne dépend que des
-     sièges, donc il se calcule AVANT le board — et c est lui qui borne la
-     taille du board (§21). */
-  const corridorPx=useMemo(()=>trainerCorridorPx({
-    seats:trainingLayout.seats,heroPos:spot?.hpos,numTables,ringGeom,
-    geometry:trainingLayout.tableGeometry,tight:tightViewport,
-    avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx,
-  }),[trainingLayout,spot?.hpos,numTables,ringGeom,tightViewport,avatarPaintedPx,avatarHeroPaintedPx]);
-  /* ── BANDE CENTRALE DE RÉFÉRENCE POUR LE CHOIX DES AXES (§26) ────────────
-     On la calcule TOUJOURS avec un board, même au préflop. Sinon l'axe d'un
-     siège de flanc changerait à l'arrivée du flop — ses cartes sauteraient
-     d'à-côté de lui à au-dessus de lui en pleine main. Une disposition de
-     table se décide pour le COUP, pas pour la street. */
-  const centreExclusion=useMemo(()=>trainerCentralExclusionZone({
-    seats:trainingLayout.seats,heroPos:spot?.hpos,numTables,hasBoard:true,
-    ringGeom,geometry:trainingLayout.tableGeometry,isMobile,seatCount:seatOrder.length,tight:tightViewport,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx,
-    potYByCount:WEB_POT_Y_BY_COUNT,potYPreflopByCount:WEB_POT_Y_PREFLOP_BY_COUNT,boardYByCount:WEB_BOARD_Y_BY_COUNT,
-  }),[trainingLayout,spot?.hpos,numTables,ringGeom,isMobile,seatOrder.length,tightViewport]);
-  /* Encombrement de la PAIRE de cartes d'un siège, dérivé du même bloc que la
-     zone de sécurité du joueur (trainerSeatBlockPx) : une seule description du
-     siège sert au placement des marqueurs ET au choix de l'axe. */
-  const seatCardsPx=useCallback(hero=>{
-    const b=trainerSeatBlockPx(numTables,{hero,opts:{tight:tightViewport}});
-    const z=density.seatZoom||1;
-    const r=(density.avatarSize||40)/2*z, g=(density.seatGap||2)*z;
-    return {w:2*b.halfW,h:Math.max(10,b.towardPot-r-g)};
-  },[numTables,tightViewport,density]);
-  const oneTableBoardSize=TRAINER_VISUAL_CONFIG.boardSize?.oneTable||"1t-hero";
-  const boardSize=numTables===1?(isMobile?(boardCount>=5?"md":"lg"):oneTableBoardSize):cfg.board;
-  const boardGap=numTables===1?(isMobile?(boardCount>=5?3:4):(boardCount>=5?5:6)):cfg.boardGap;
-  const heroCardSize1T=isMobile?"1t-hero-mobile":"1t-hero";
-  const villainCardSize1T=isMobile?"xs":"1t-villain-back";
   const visualStreet=playingFull?fhStreet:(spot.street||"Preflop");
+  /* L'onglet suit la street JOUÉE : en coup complet il restait sur celle du spot. */
+  const streetVue=STREETS.find(s=>s.toLowerCase()===String(visualStreet).toLowerCase())||visualStreet;
   const isVisualPreflop=/^pre/i.test(visualStreet);
   const postedBlinds={SB:TRAINER_BLINDS.SB,BB:TRAINER_BLINDS.BB};
   const showStaticBlindMarkers=isVisualPreflop&&!playingFull;
@@ -5354,10 +4315,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       net:st.result?.netBb?roundBb(st.result.netBb.hero):null,
     });
   })();
-  const anchorForSeat=useCallback(pos=>{
-    if(!pos)return null;
-    return getSeatRelativeMarkerPosition({layout:trainingLayout,pos,markerType:"BET",hasBoard:hasVisibleBoard,numTables,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-  },[trainingLayout,hasVisibleBoard,numTables,ringGeom,spot?.hpos]);
   /* Le panneau de droite décrit CETTE table : il doit recevoir les mêmes
      nombres qu'elle peint — tapis restant d'Hero, tapis effectif, SPR et cotes
      issus du ledger. Sans cela il rejouait `spot.stack`, la profondeur de
@@ -5382,11 +4339,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
       phase,
     });
   },[onTableLive,mainPotBb,visualStreet,handLedger,spot?.hpos,phase]);
-  const heroSize=numTables>=3?"md":numTables===2?"lg":"3xl";
-  const chipSize=numTables>=3?30:numTables===2?38:68;
-  const seatFontPos=7;
-  const seatFontStk=7.5;
-  const seatsLayout=SEATS6;
 
   /* ── HUD values — partagées 1T + multi-table ──────────────────────────────
      TOUTES lues sur le ledger canonique (C2). Le SPR se calculait avec le
@@ -5402,6 +4354,71 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
   const potOddsStr=handLedger.potOdds!=null?`${handLedger.potOdds}%`:null;
   const diffLabel=spot.diff===1?"Débutant":spot.diff===2?"Intermédiaire":spot.diff===3?"Avancé":spot.diff===4?"Expert":"Intermédiaire";
   const diffCol=spot.diff===1?T.green:spot.diff===2?T.amber:spot.diff===3?T.red:spot.diff===4?"#9B5CFF":T.amber;
+
+  /* ══ LA TABLE — un seul modèle et un seul rendu pour 1T, 2T, 3T, 4T et mobile.
+     Ici on résout QUI montre QUOI ; où c'est peint relève de tableLayout.js. ══ */
+  function seatBetInfo(pos){
+    const isH=pos===spot.hpos,isV=pos===spot.vpos,state=seatStates[pos]||{};
+    const source=(tableAction?.position===pos?tableAction:null)||[...handLog].reverse().find(a=>a.position===pos)||null;
+    let label=null,type=null;
+    if(playingFull){
+      const cle=isH?"Hero":pos;
+      const a=[...fhActs].reverse().find(x=>x.actor===cle&&x.street===fhStreet);
+      if(a){type=a.action;label=trainerActionDisplayVerb(a.action);}
+      else if(!isH&&fhVilAct&&(fhVilAct.pos==null?isV:fhVilAct.pos===pos)){type=fhVilAct.action;label=fhVilAct.label||trainerActionDisplayVerb(fhVilAct.action);}
+    }else if(source){type=source.actionType;label=source.actionLabel||trainerActionDisplayVerb(source.actionType,source);}
+    else if(isH&&answered!==null){type=trainerActionType(spot.acts[answered]);label=spot.acts[answered]?.l;}
+    else if(isV&&vact){type=vact.action;label=vact.label;}
+    else if(isV&&spotCtx.facing&&spotCtx.facing.position===pos){label=String(spotCtx.facing.label||"").split("+")[0].trim(); /* « Open + call » décrit la ligne : ce siège, lui, a ouvert */}
+    else if(isH&&(spotCtx.heroCommitted||0)>(TRAINER_BLINDS[pos]||0)){label=spotCtx.facing?.kind==="4bet"?"3-Bet":spotCtx.facing?.kind==="3bet"?"Open":"Mise";}
+    else if(state.lastLabel){label=state.lastLabel;}
+    const visuel=trainerVisualActionType(label||type||"BET");
+    let amount=seatChipAmount(pos),kind=trainerActionVisualFamily(type&&trainerActionVisualFamily(type)!=="bet"?type:visuel);
+    if(!(amount>0)&&showStaticBlindMarkers&&!seatShowsChips(pos)&&(pos==="SB"||pos==="BB")){amount=postedBlinds[pos];kind="blind";label=pos;}
+    const fam=trainerActionVisualFamily(type||"");
+    return {
+      bet:{amount,kind,label:trainerChipVerb(label)||label,allIn:kind!=="blind"&&amount>0&&(trainerIsAllInAction(type||visuel,!playingFull&&!!source?.isAllIn)||seatRemainingStack(pos)<=0.001)},
+      said:fam==="check"?"Check":null,
+    };
+  }
+  function renderTable(zoneClass){
+    const heroIdx=heroLayout==="table"?0:Math.max(0,seatOrder.indexOf(spot.hpos));
+    const ordre=seatOrder.map((_,i)=>seatOrder[(heroIdx+i)%seatOrder.length]);
+    const qualite=playingFull
+      ?(fhFeedback?(fhFeedback.quality==="best"||fhFeedback.quality==="ok"?"ok":fhFeedback.quality==="imprecise"?"moyen":"ko"):null)
+      :(phase==="done"&&answered!==null&&showSpotMacaron
+        ?(answered===spot.ok?"ok":(spot.ev[spot.acts[answered]?.id]||0)-(spot.ev[spot.acts[spot.ok]?.id]||0)>=-0.3?"moyen":"ko"):null);
+    const verdict=qualite&&{ok:{icon:"✓",color:"#36C27A"},moyen:{icon:"≈",color:"#E8B04A"},ko:{icon:"✕",color:"#E2574C"}}[qualite];
+    const seats=ordre.map(pos=>{
+      const isH=pos===spot.hpos,isV=pos===spot.vpos,state=seatStates[pos]||{};
+      /* En coup complet, un siège que le moteur n'a pas assis n'est plus dans le coup. */
+      const folded=isH?heroFolded:(!!state.folded||(playingFull&&!fhIdForPos(pos)));
+      return {
+        pos,isHero:isH,isVillain:isV,folded,
+        active:!folded&&((activePlayerId==="hero"&&isH)||(activePlayerId==="villain"&&isV)||(!!activePlayerId&&activePlayerId===pos)),
+        inPot:!!state.multiway&&!folded,
+        dealer:pos==="BTN"||(pos==="SB"&&!seatOrder.includes("BTN")),
+        cards:isH?spot.hand:null,
+        /* Un joueur couché ne montre jamais sa main, même abattue. */
+        revealed:!isH&&!folded&&fhRevealed?(fhRevealed[pos]||null):null,
+        profile:isV?spot.vtype:isH?"Hero":state.profile||trainerSeatAvatarProfile(pos),
+        stackLabel:fmt(seatRemainingStack(pos)),
+        thinking:isV&&!folded&&(thinking||fhVilThink),
+        verdict:isH?verdict:null,
+        ...seatBetInfo(pos),
+      };
+    });
+    return(
+      <div className={`${zoneClass} tb-zone`} ref={ringScaleRef} data-pf-spot={spotProbe} data-pf-ledger={ledgerProbe} data-pf-fullhand={fullHandProbe}>
+        <TrainerTable area={ringGeom?{w:ringGeom.areaW,h:ringGeom.areaH}:null} seats={seats}
+          board={playingFull?fhVisBoard:spot.board} boardKey={`b-${boardKey}`} pot={potAffiche} potPop={potAnim}
+          collect={collectChips} collectMs={cineDuration("chipTravel",numTables)+cineDuration("potCollect",numTables)}
+          fmt={fmt} state={errorFlash?"pf27-err":phase==="hero"?"pf27-turn":""} theme={effChipTheme} sizeMode={chipSizeMode}
+          onRange={numTables===1?()=>setRangePopup({heroPos:spot.hpos,vilPos:spot.vpos,heroAction:spot.acts[spot.ok]?.id?.toLowerCase()||"open",stackBB:parseFloat(spot.stack)||100}):null}/>
+        {numTables===1&&onFocusToggle&&<div className={`focus-mode-btn${focusMode?" on":""}`} title={focusMode?"Quitter le focus":"Mode focus"} onClick={onFocusToggle}>{focusMode?"⊡":"⊠"}</div>}
+      </div>
+    );
+  }
 
   /* ══════════════════════════════════════════════════
      SOLUTION PLEIN ÉCRAN MOBILE — partagée 1T + multi
@@ -5420,11 +4437,12 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     solTouch.current={y:0,dy:0};
   }
   function resetSpot(){
+    answerLockRef.current=null;replyLockRef.current=null;
     setAnswered(null);setTl([]);setVact(null);setHeroReply(null);setPhase("hero");
     setDk(k=>k+1);setErrorFlash(false);setErrorBtn(null);setTimerPct(100);setSolOpen(false);
     const basePot=roundBb(spot?.pot||1.5);
     currentPotRef.current=basePot;settledRef.current=false;
-    setCurrentPotBb(basePot);setPotDelta(null);setChipMove(null);
+    setCurrentPotBb(basePot);
     setActivePlayerId("hero");setTableAction(null);setHandLog([]);setHeroFeedback(null);
   }
   function renderMobileSolution(){
@@ -5619,18 +4637,6 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
     );
   }
 
-  /* ══════════════════════════════════════════════════
-     MODE 1 TABLE — layout immersif style GTO Wizard
-  ══════════════════════════════════════════════════ */
-  // ── Helpers de rendu (définis inconditionnellement : le panneau droit 1T est
-  //    réutilisé tel quel par les tables multi via portal — cf. renderRightPanel) ──
-    // Positions des sièges autour de la table (% du conteneur externe)
-    // Positions recalibrées : HJ/CO poussés à y:12 pour dégager le HUD (+9% vs avant)
-    // Positions recalibrées avec safe-area : sièges du haut descendus (y:19) pour que
-    // l'avatar + badge « À toi de jouer » des Hero CO/HJ ne soient jamais rognés en haut.
-    const seats1T=trainingLayout.seats;
-    const errorStyle=errorFlash?{boxShadow:"inset 0 0 60px rgba(255,69,96,.35),0 0 80px rgba(255,69,96,.25)"}:{};
-    const heroGlow=phase==="hero"?{boxShadow:"inset 0 0 80px rgba(255,194,71,.08),0 0 60px rgba(0,0,0,.8),0 0 0 2px #0a1a0e"}:{};
 
     // ── RENDU EV RÉSULTATS — style GTO Wizard ──
     const renderEvResults=()=>{
@@ -6046,7 +5052,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
             <div style={{padding:"2px 9px",borderRadius:20,background:"rgba(255,194,71,.1)",border:"1px solid rgba(255,194,71,.3)",fontFamily:"'Space Grotesk',sans-serif",fontSize:az.chip,fontWeight:800,color:T.gold}}>🎮 {spot.hpos} vs {spot.vpos}</div>
             {spotCtx.facing
               ?<span style={{fontSize:az.htxt,fontFamily:T.stats,color:"#c090ff",fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Face à {spotCtx.facing.label} {fmt(spotCtx.facing.amount)}{spot.toCall>0&&<span style={{color:T.amber}}> · à payer {fmt(spot.toCall)}</span>}</span>
-              :<span style={{fontSize:az.htxt,fontFamily:T.stats,color:T.green,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{/^pre/i.test(spot.street||"")?"Premier à parler — ouvre ou fold":`${spot.vpos} check — à toi`}</span>}
+              :<span style={{fontSize:az.htxt,fontFamily:T.stats,color:T.green,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{/^pre/i.test(spot.street||"")?"Premier à parler — ouvre ou fold":spotCtx.preActions.some(a=>a.position===spot.vpos&&a.actionType==="CHECK"&&a.street===spot.street)?`${spot.vpos} check — à toi`:"Premier à parler"}</span>}
           </div>
           <div style={{display:multi?"grid":"flex",...(multi?{gridTemplateColumns:az.grid}:{}),gap:az.bgap,marginBottom:az.bmb}}>
             {spot.acts.map((a,i)=>{
@@ -6261,8 +5267,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         <div className="trainer-topstrip" style={{flexShrink:0,background:"linear-gradient(90deg,#030D2A,#040B1F)",borderBottom:"1px solid #152D6E",padding:"5px 14px",display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",minHeight:34}}>
           {/* Streets pills */}
           {STREETS.map(s=>{
-            const done=STREETS.indexOf(s)<STREETS.indexOf(spot.street);
-            const cur=s===spot.street;
+            const done=STREETS.indexOf(s)<STREETS.indexOf(streetVue);
+            const cur=s===streetVue;
             return <span key={s} style={{
               padding:"2px 10px",borderRadius:20,fontSize:9.5,fontFamily:T.stats,fontWeight:700,letterSpacing:".05em",
               background:cur?"rgba(255,194,71,.14)":done?"rgba(16,216,122,.08)":"rgba(255,255,255,.03)",
@@ -6295,8 +5301,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
         {/* ── MOBILE : streets + timer compacts (sous la barre Zone 1) ── */}
         <div className="mtr-spothead">
           {STREETS.map(s=>{
-            const done=STREETS.indexOf(s)<STREETS.indexOf(spot.street);
-            const cur=s===spot.street;
+            const done=STREETS.indexOf(s)<STREETS.indexOf(streetVue);
+            const cur=s===streetVue;
             return <span key={s} className={`mtr-street${cur?" cur":done?" done":""}`}>{s.slice(0,4)}</span>;
           })}
           {phase==="hero"&&answered===null&&(
@@ -6352,405 +5358,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
              l'ellipse en %, se déplaçaient donc à chaque changement d'état. Même
              conteneur de proportion que la mosaïque : la forme est constante, seule
              la taille suit la place disponible. */}
-         <div className="t1-zone-fit" style={isMobile?undefined:(()=>{
-           const ar=trainerZoneAspect(1,trainingLayout.tableGeometry).toFixed(4);
-           return{"--pf-zone-ar-min":ar,"--pf-zone-ar-max":ar};
-         })()}>
-         <div className="t1-table-area" ref={ringScaleRef} data-pf-spot={spotProbe} data-pf-ledger={ledgerProbe} data-pf-fullhand={fullHandProbe} style={{
-           position:"relative",minHeight:0,overflow:"hidden",
-           "--pf-d-board-zoom":trainerBoardZoom(1,{feltH:feltHeightPx(ringGeom,1,trainingLayout.tableGeometry),tight:tightViewport,corridorPx}),
-           /* §23/§36 — plafond du badge de mise, en fraction de la table. La
-              géométrie borne ses dégagements avec la MÊME valeur : décrire un
-              badge plus large que celui qu'on peint, ou l'inverse, remet le tas
-              sur le board. */
-           "--pf-bet-max-w":`${betBadgeMaxWidthPx(1,feltWidthPx)}px`,
-         }}>
-
-          {/* Focus Mode button */}
-          {onFocusToggle&&<div className={`focus-mode-btn${focusMode?" on":""}`} title={focusMode?"Quitter le focus":"Mode focus"} onClick={onFocusToggle}>{focusMode?"⊡":"⊠"}</div>}
-
-          {/* ── Post-Decision Feedback overlay (§8) — macaron ✓/✕ de LA décision de spot.
-               Strictement temporaire : masqué dès qu'on enchaîne en Main complète
-               (playingFull) → le ✓ préflop ne persiste plus sur le board du flop
-               (bug §8). Réinitialisé au spot suivant via setAnswered(null). ── */}
-          {phase==="done"&&answered!==null&&!playingFull&&showSpotMacaron&&(()=>{
-            const bestEv=spot.ev[spot.acts[spot.ok]?.id]||0;
-            const myEv=spot.ev[spot.acts[answered]?.id]||0;
-            const evDiff=myEv-bestEv;
-            const isBest=answered===spot.ok;
-            const ico=isBest?"✔":evDiff>=-0.3?"≈":"✖";
-            const col=isBest?"#10D87A":evDiff>=-0.3?"#FFC247":"#FF4560";
-            const glw=isBest?"rgba(16,216,122,.4)":evDiff>=-0.3?"rgba(255,194,71,.4)":"rgba(255,69,96,.4)";
-            const fbPt=feedbackPointFor(seatOrder.length,isMobile);
-            return(
-              <div className="post-decision-feedback" key={answered} style={{top:`${fbPt.y}%`,left:`${fbPt.x}%`}}>
-                <div style={{width:54,height:54,borderRadius:"50%",background:`radial-gradient(circle,${col}25,${col}08)`,border:`2.5px solid ${col}`,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:`0 0 20px ${glw},0 0 40px ${glw.replace(".4",".2")}`}}>
-                  <span style={{fontSize:24,fontWeight:900,color:col,textShadow:`0 0 14px ${col}`}}>{ico}</span>
-                </div>
-                {evDiff!==0&&<span style={{fontSize:9.5,fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:col,background:`${col}15`,padding:"2px 7px",borderRadius:8,border:`1px solid ${col}30`}}>{evDiff>=0?"+":""}{fmtNum(evDiff,2)} bb EV</span>}
-              </div>
-            );
-          })()}
-
-          {/* ── Feedback TEMPORAIRE de décision Full Hand (§60) — ✓/✗ + EV estimée,
-               se fade après ~1.6s, nettoyé avant la carte suivante. ── */}
-          {playingFull&&fhFeedback&&(()=>{
-            const q=fhFeedback.quality;
-            const ico=q==="best"?"✔":q==="ok"?"✓":q==="imprecise"?"≈":"✖";
-            const col=(q==="best"||q==="ok")?"#10D87A":q==="imprecise"?"#FFC247":"#FF4560";
-            const glw=`${col}66`;
-            const fbPt=feedbackPointFor(seatOrder.length,isMobile);
-            return(
-              <div className="post-decision-feedback" key={fhFeedback.id} style={{top:`${fbPt.y}%`,left:`${fbPt.x}%`}}>
-                <div style={{width:54,height:54,borderRadius:"50%",background:`radial-gradient(circle,${col}25,${col}08)`,border:`2.5px solid ${col}`,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:`0 0 20px ${glw}`}}>
-                  <span style={{fontSize:24,fontWeight:900,color:col,textShadow:`0 0 14px ${col}`}}>{ico}</span>
-                </div>
-                {fhFeedback.evDelta!==0&&<span style={{fontSize:9.5,fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:col,background:`${col}15`,padding:"2px 7px",borderRadius:8,border:`1px solid ${col}30`}}>{fhFeedback.evDelta>=0?"+":""}{fmtNum(fhFeedback.evDelta,2)} bb EV</span>}
-              </div>
-            );
-          })()}
-
-          {/* ── FEUTRE OVALE PREMIUM ── */}
-          <div className={`felt-oval${errorFlash?" pf27-err":phase==="hero"?" pf27-turn":""}`} style={trainerFeltStyle(1,{phase,errorFlash,geometry:trainingLayout.tableGeometry})}>
-            {/* Rail intérieur — double ring premium */}
-            <div style={feltRailStyle(1,"outer",trainingLayout.tableGeometry)}/>
-            <div style={feltRailStyle(1,"inner",trainingLayout.tableGeometry)}/>
-
-            {/* POT */}
-            {(()=>{
-              const hasBoard=(!playingFull&&spot.board.length>0)||(playingFull&&fhVisBoard.length>0);
-              const potVal=potAffiche;
-              /* Ancre UNIQUE (trainerTableGeometry) : le rendu et la cible des
-                 mises lisent le meme %, sinon la mise ne vise pas le pot reel. */
-              const potPt=centreAnchors.pot;
-              return hasBoard?(
-                /* Pot compact au-dessus du board */
-                <div className={`pf-pot-readout compact${potAnim?" pot-val-pop":""}`} style={{position:"absolute",top:`${potPt.y}%`,left:`${potPt.x}%`,transform:"translate(-50%,-50%)",zIndex:TABLE_Z.pot}}>
-                  <TrainingPotStack value={potVal} compact themeKey={effChipTheme} colorKey={chipColor} sizeMode={chipSizeMode} tableMode={1}/>
-                  <span className="pf-pot-label">POT</span>
-                  <span className="pf-pot-value">{fmt(potVal)}</span>
-                </div>
-              ):(
-                /* Pot centré quand pas de board (preflop). Mobile : descendu à 37%
-                   (le pot non-compact est plus haut → à 32% il chevauchait la plaque
-                   du siège du haut, §8). Sans board, l'espace sous le pot est libre. */
-                <div className={`pf-pot-readout${potAnim?" pot-val-pop":""}`} style={{position:"absolute",top:`${potPt.y}%`,left:`${potPt.x}%`,transform:"translate(-50%,-50%)",zIndex:TABLE_Z.pot}}>
-                  <TrainingPotStack value={potVal} themeKey={effChipTheme} colorKey={chipColor} sizeMode={chipSizeMode} tableMode={1}/>
-                  <span className="pf-pot-label">POT</span>
-                  <span className="pf-pot-value">{fmt(potVal)}</span>
-                </div>
-              );
-            })()}
-
-            {/* BOARD — centré, taille contractuelle 1T pour éviter les collisions avec sièges/mises */}
-            {((!playingFull&&spot.board.length>0)||(playingFull&&fhVisBoard.length>0))&&(
-              <div className="pf-board-zone" key={`board-${boardKey}`} style={{position:"absolute",top:`${(centreAnchors.board||{y:49}).y}%`,left:`${boardPointFor(1).x}%`,transform:"translate(-50%,-50%)",display:"flex",gap:boardGap,zIndex:TABLE_Z.board,alignItems:"center",
-                filter:"drop-shadow(0 4px 16px rgba(0,0,0,.7))"}}>
-                {(!playingFull?spot.board:fhVisBoard).map((c,i)=>(
-                  <div key={i} className="board-card-in" style={{animationDelay:`${i*.09}s`}}>
-                    <Card r={c.r} s={c.s} size={boardSize} delay={0}/>
-                  </div>
-                ))}
-              </div>
-            )}
-            {/* Phase flash overlay */}
-            {phaseFlash&&<div className="phase-flash"/>}
-            {potDelta&&<div className="pot-delta" style={{top:`${centreAnchors.pot.y-7}%`,left:`${centreAnchors.pot.x}%`}}>+{fmt(potDelta.amount)}</div>}
-            <ChipAnimation event={chipMove} compact={false}/>
-            {/* CHIP HERO → POT */}
-            <CollectChips chips={collectChips} pot={centreAnchors.pot} anchorOf={anchorForSeat} numTables={numTables}/>
-            {heroChip&&<div className="chip-hero-fly"><span>{heroChip}</span></div>}
-            {/* CHIP VILLAIN → POT */}
-            {vilChip&&<div className="chip-vil-fly"><span>{vilChip}</span></div>}
-            {/* CHIP ANIMATION legacy */}
-            {chipAnim&&<div className="chip-fly"><span>{chipAnim}</span></div>}
-          </div>
-
-          {/* ══ SIÈGES 1T — Seat cards concept premium ══ */}
-          {seatOrder.map(pos=>{
-            const coord=seats1T[pos];
-            if(!coord)return null;
-            const isH=pos===spot.hpos, isV=pos===spot.vpos;
-            const seatState=seatStates[pos]||{};
-            const seatFolded=isH?heroFolded:!!seatState.folded;
-            const seatMultiway=!!seatState.multiway&&!isH&&!isV&&!seatFolded;
-            /* §14 — main abattue de ce siège, s'il y en a une. Un joueur couché ne
-               montre jamais : la garde reste ici même si le moteur est déjà d'accord. */
-            const seatRevealedHand=(!isH&&!seatFolded&&fhRevealed)?(fhRevealed[pos]||null):null;
-            const isActive=(activePlayerId==="hero"&&isH)||(activePlayerId==="villain"&&isV)||(!!activePlayerId&&activePlayerId===pos);
-            const isDone=answered!==null;
-            const col=isH?T.gold:isV?"#c090ff":T.text3;
-            const seatLiveAction=tableAction?.position===pos?tableAction:null;
-            const seatLoggedAction=[...handLog].reverse().find(a=>a.position===pos);
-            const seatActionSource=seatLiveAction||seatLoggedAction||null;
-            const lastAct=isH&&isDone
-              ?{...spot.acts[answered],id:seatActionSource?.actionType||spot.acts[answered]?.id,l:seatActionSource?.displayLabel||spot.acts[answered]?.l}
-              :isV&&vact?{id:seatActionSource?.actionType||vact.action,l:seatActionSource?.displayLabel||vact.label}:null;
-            const actCls=lastAct?
-              lastAct.id==="FOLD"?"action-fold":
-              lastAct.id==="CALL"?"action-call":
-              lastAct.id==="CHECK"||lastAct.id==="CHECK_BACK"?"action-check":
-              lastAct.id==="RAISE"||lastAct.id==="3BET"||lastAct.id==="4BET"||lastAct.id==="5BET"?"action-raise":
-              lastAct.id==="ALLIN"?"action-allin":"action-bet":"";
-            const vp=isV?(VILLAIN_PROFILES[spot.vtype]||{vpip:22,pfr:18}):SEAT_DEFAULT_STATS[pos]||{vpip:22,pfr:18};
-            /* ── LE TAPIS DU SIÈGE EST LU, PLUS ÉCRIT EN DUR (C2) ────────────
-               Ici vivait `const displayStack = isH ? spot.stack : 60`. Le tapis
-               adverse ne dépendait ni du spot, ni du filtre « STACK EFFECTIF »,
-               ni de ce que le vilain venait d'engager. Il descend maintenant du
-               ledger : profondeur du spot moins engagement du siège. */
-            const displayStack=seatRemainingStack(pos);
-            // Densité : sur les grandes tables mobiles (7-9 joueurs) on réduit les avatars pour les désengorger.
-            const nSeats=seatOrder.length;
-            const denseScale=!isMobile||nSeats<=6?1:nSeats===7?0.9:nSeats===8?0.82:0.76;
-            // Tables DENSES sur DESKTOP : la réduction n'existait que sur mobile, donc
-            // les 9 grappes du 9-max se percutaient sur les flancs — mesuré : plaque MP
-            // recouverte par les cartes de LJ (47x25px). L'anneau ne peut pas s'élargir
-            // (les sièges sont déjà posés sur le rail), c'est donc le bloc qui maigrit.
-            // Le Hero garde sa taille pleine : sa grappe est seule en bas-centre et
-            // c'est la main qu'on doit lire.
-            const webDense=isMobile||isH||nSeats<=6?1:nSeats===7?0.94:nSeats===8?0.88:0.82;
-            /* §7/§23 — taille du médaillon : une FRACTION du feutre, plus un nombre
-               de pixels corrigé par point de rupture. Voir trainerAvatarPaintedPx. */
-            const avSz=isMobile?Math.round((isH?41:35)*denseScale):trainerAvatarSizeVar({feltW:feltWidthPx,hero:isH,dense:webDense});
-            const hasBet=isH&&isDone&&!["FOLD","CHECK","CHECK_BACK","WIN"].includes(lastAct?.id);
-            const hasVilBet=isV&&vact&&!["FOLD","CHECK","WIN"].includes(lastAct?.id||vact.action);
-            const eventAmount=roundBb(seatActionSource?.actionEvent?.displayAmount??seatActionSource?.displayAmount??seatActionSource?.committedAmount??seatActionSource?.amountBb??0);
-            const heroBetAmt=hasBet?eventAmount:0;
-            const vilBetAmt=hasVilBet?eventAmount:0;
-            // ── Jetons « pré-décision » : ce que chacun a engagé AVANT que Hero agisse ──
-            // (open/3-bet/c-bet du vilain + open déjà investi par Hero) — indispensable
-            // pour comprendre pourquoi Hero doit call/3-bet/defend.
-            /* ── UN ENGAGEMENT POSÉ NE S'EFFACE PAS PARCE QU'UN AUTRE A PARLÉ ──
-               Ces jetons n'étaient peints que TANT QUE personne n'avait agi
-               (`!isDone && !vact`). Dès que Hero répondait, l'open du vilain —
-               ou sa propre relance — disparaissait de la table alors qu'il était
-               toujours dans le pot : mesuré en 4T, « POT 16bb » avec pour tout
-               jeton la blinde de la SB. Un engagement quitte le siège quand il
-               est COLLECTÉ vers le pot (§27), pas avant. */
-            const preDecision=!playingFull&&!spotChipsPerimes;
-            let preChipAmt=0,preChipLabel=null;
-            if(preDecision){
-              if(isV&&spotCtx.facing&&spotCtx.facing.position===pos){preChipAmt=spotCtx.facing.amount;preChipLabel=spotCtx.facing.label;}
-              else if(isH&&spotCtx.heroCommitted>(TRAINER_BLINDS[pos]||0)){preChipAmt=spotCtx.heroCommitted;}
-              else if(!isH&&!isV&&seatState.invested>0){preChipAmt=seatState.invested;preChipLabel=seatState.lastLabel||"Call";}
-            }
-            // Le montant vient de l'engagement de street (source unique, cf. seatChipAmount).
-            const betAmt=seatChipAmount(pos);
-            const chipLabel=trainerChipVerb((hasBet||hasVilBet)
-              ?(seatActionSource?.actionLabel||trainerActionDisplayVerb(seatActionSource?.actionType,lastAct))
-              :(preChipLabel||seatState.lastLabel||null));
-            const actionPt=getSeatRelativeMarkerPosition({layout:trainingLayout,pos,markerType:"BET",hasBoard:hasVisibleBoard,numTables:1,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-            const cpx=actionPt.x;
-            const cpy=actionPt.y;
-            const isTopSeat1T=coord.y<=24;
-            const isBottomSeat1T=coord.y>=68;
-            /* ── §4/§5/§6 — LE CÔTÉ INTÉRIEUR D'UN SIÈGE SE CALCULE ──────────
-               Il était décidé par un seuil vertical (`coord.y<=40`), qui ne
-               connaît que « en haut » et « en bas ». Un joueur de FLANC recevait
-               donc ses cartes AU-DESSUS de sa tête alors que le centre est à son
-               côté — c'est le défaut signalé sur le BB. Mesuré, écart angulaire
-               entre l'axe siège→pot et l'axe avatar→cartes : moyenne 29.6°,
-               maximum 81.8°, SB à 60.6°.
-               `seatAxis` rend la direction du centre, quantifiée sur quatre axes
-               (cf. trainerSeatAnchors pour l'arbitrage diagonale). */
-            const axis1T=seatAxisClear({seat:coord,centre:feltCentrePct,area:seatAreaPx,forbidden:centreExclusion,cardsPx:seatCardsPx(isH),avatarPx:avSz,gapPx:isMobile?2:5});
-            const heroCardSizeForSeat1T=isMobile?heroCardSize1T:isTopSeat1T?"1t-hero-top":isBottomSeat1T?"1t-hero-bottom":heroCardSize1T;
-            const heroCardGapForSeat1T=isMobile?3:(isTopSeat1T?5:isBottomSeat1T?5:8);
-            /* Écart avatar ↔ cartes. Il n'est plus une marge du flux (les cartes
-               sont hors flux) mais l'écart de la zone intérieure, publié en
-               variable CSS : une seule valeur, quel que soit l'axe. */
-            const inwardGap1T=isMobile?2:(isH?((seatOrder.length===7||seatOrder.length===6)?7:5):5);
-            /* Le zoom des cartes du Hero doit partir du bord COLLÉ à l'avatar,
-               sinon réduire les cartes ouvre un trou entre elles et lui. */
-            const inwardOrigin1T=axis1T==="up"?"bottom center":axis1T==="down"?"top center":axis1T==="left"?"right center":"left center";
-            return(
-              <React.Fragment key={pos}>
-
-                {/* ── LE SIÈGE EST UN POINT, ET CE POINT EST L'AVATAR (§3/§8) ──
-                    Trois zones, indépendantes entre elles et toutes liées au même
-                    point d'anneau :
-                      · EN FLUX      le slot avatar, et lui seul → la boîte du
-                                     siège se réduit au médaillon, si bien qu'un
-                                     translate(-50%,-50%) pose son CENTRE sur
-                                     l'anneau doré quels que soient le contenu,
-                                     la street et la structure de table ;
-                      · HORS FLUX    la zone INTÉRIEURE (les cartes), du côté du
-                                     centre de la table ;
-                      · HORS FLUX    la zone EXTÉRIEURE (identité, statut,
-                                     action), à l'opposé — donc jamais entre le
-                                     joueur et le board (§19).
-                    Avant, le point d'anneau positionnait le BLOC entier et un
-                    `translate(…,-40%)` réglé à la main tentait de rattraper le
-                    décalage. Il ne pouvait pas : la hauteur du bloc change avec
-                    la street. Mesuré, rayon normalisé du centre d'avatar sur
-                    l'ellipse (ρ=1 ⇒ sur l'anneau) : moyenne 0.88, minimum 0.64 —
-                    CO 0.68, BTN 0.69, BB 0.71, soit un tiers du rayon À
-                    L'INTÉRIEUR du tapis. C'est la mesure du défaut « SB et BB
-                    trop centrés ».
-                    La mosaïque avait déjà cette architecture ; le 1T la rejoint,
-                    et les deux passent d'un axe vertical à un axe RADIAL. */}
-                <PlayerSeat pos={pos} mode="1T" radial={axis1T}
-                  className={`pf-seat-avatar-anchored${axis1T==="down"?" pf-seat-inverted":""}`}
-                  style={{left:`${coord.x}%`,top:`${coord.y}%`,zIndex:TABLE_Z.seat,"--pf-seat-gap":`${inwardGap1T}px`}}>
-
-                  {/* ── ZONE INTÉRIEURE : les cartes, entre le joueur et le board ── */}
-                  <div className="pf-seat-inward pf-seat-above">
-                    {isV&&!seatFolded&&(
-                      <div style={{position:"relative"}}>
-                        <SeatOpponentCards revealed={seatRevealedHand} size={villainCardSize1T} animated={isV&&(thinking||fhVilThink)&&!seatFolded} gap={3}/>
-                        {(thinking||(playingFull&&fhVilThink))&&(
-                          <div className="pf-seat-think" style={{position:"absolute",top:-14,left:"50%",transform:"translateX(-50%)"}}>
-                            <span className="think" style={{fontSize:10}}><span>·</span><span>·</span><span>·</span></span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {!isH&&!isV&&denseScale>=1&&!seatFolded&&(
-                      <SeatOpponentCards revealed={seatRevealedHand} size={villainCardSize1T} gap={2} muted={!seatMultiway}/>
-                    )}
-                    {isH&&(
-                      <HeroHoleCards cards={spot.hand} size={heroCardSizeForSeat1T} folded={seatFolded} gap={heroCardGapForSeat1T} style={{transform:heroCardScale<1?`scale(${heroCardScale})`:undefined,transformOrigin:inwardOrigin1T,filter:"drop-shadow(0 8px 22px rgba(0,0,0,.86)) drop-shadow(0 0 16px rgba(0,191,255,.34))"}}/>
-                    )}
-                  </div>
-
-                  {/* ── EN FLUX : le slot avatar. C'est la boîte du siège. ── */}
-                  <div className={`player-card-1t pf-seat-avatar-slot${isH?" hero":isV?" villain":""}${isActive?(isH?" active-hero":" active-vil"):""}${seatFolded?" seat-folded":""}${seatMultiway?" seat-multiway":""}`} data-dense={denseScale<1?"1":undefined} data-webdense={webDense<1?String(nSeats):undefined} data-profile={isH?"hero":isV?trainerAvatarKey(spot.vtype):trainerAvatarKey(seatState.profile||trainerSeatAvatarProfile(pos))}>
-                    <PlayerAvatarPremium isHero={isH} isVillain={isV} profile={isV?spot.vtype:isH?"Hero":seatState.profile||trainerSeatAvatarProfile(pos)} size={avSz} active={isActive||seatMultiway}/>
-                    {/* Range button */}
-                    {(isH||isV)&&(
-                      <div className={`seat-range-btn${isV?" vil":""}`}
-                        title={isH?"Voir ma range":"Voir range Villain"}
-                        onClick={()=>setRangePopup({heroPos:spot.hpos,vilPos:spot.vpos,heroAction:spot.acts[spot.ok]?.id?.toLowerCase()||"open",stackBB:parseFloat(spot.stack)||100})}>
-                        R
-                      </div>
-                    )}
-
-                    {/* ── ZONE EXTÉRIEURE : identité, statut, action. Elle vit DANS
-                        `.player-card-1t` pour que les règles de style qui la
-                        ciblent par descendance (plaque compacte des non-Hero,
-                        échelle « dense ») continuent de s'appliquer. Hors flux,
-                        elle ne compte donc pas dans la boîte du siège. */}
-                    <div className="pf-seat-outward pf-seat-below">
-                      {isH&&<span className="pf-seat-hero-chip">HERO</span>}
-                      <div className="pf-seat-nameplate">
-                        <span className="seat-card-pos" style={{fontSize:isH?13:11.5,color:col}}>{pos}</span>
-                        <span className="seat-card-stack" style={{fontSize:isH?11:9.5,color:isH?T.gold:T.text3}}>{fmt(displayStack)}</span>
-                      </div>
-                      <div className="seat-card-stats">
-                        <span>VPIP {vp.vpip}</span>
-                        <span style={{color:"rgba(111,129,168,.4)"}}>·</span>
-                        <span>PFR {vp.pfr}</span>
-                      </div>
-                      {isV&&isActive&&(
-                        <div className="pf-seat-thinking-badge" style={{
-                          padding:"2px 10px",borderRadius:20,
-                          background:"rgba(155,92,255,.16)",border:"1px solid rgba(155,92,255,.42)",
-                          fontFamily:"'Space Grotesk',sans-serif",fontSize:8,fontWeight:800,
-                          color:"#c090ff",letterSpacing:".06em",whiteSpace:"nowrap",
-                          boxShadow:"0 0 10px rgba(155,92,255,.28)",
-                        }}>Vilain reflechit...</div>
-                      )}
-                      {/* Le VILAIN aussi : son repli n était dit que par les cartes en « muck »,
-                          qui viennent de disparaître. Sans ce badge, il ne resterait que
-                          la dégradation du siège pour le signaler. */}
-                      {seatFolded&&!isH&&<span className="pf-fold-chip">Fold</span>}
-                      {seatMultiway&&<span className="pf-multiway-chip">In pot</span>}
-                      {/* Action badge */}
-                      {lastAct&&!playingFull&&!(betAmt>0)&&(
-                        <span className={`seat-action-badge ${actCls}`} style={{fontSize:9,maxWidth:150,overflow:"hidden",textOverflow:"ellipsis"}}>{lastAct.l}</span>
-                      )}
-                      {playingFull&&isV&&fhVilAct&&(
-                        <span className={`seat-action-badge ${trainerActionCssClass(fhVilAct.action)}`}>
-                          {fhVilAct.label||trainerActionDisplayVerb(fhVilAct.action,fhVilAct)}
-                        </span>
-                      )}
-                      {/* Badge action Hero en main complète (street courante) — symétrie avec le vilain */}
-                      {playingFull&&isH&&(()=>{
-                        const ha=[...fhActs].reverse().find(a=>a.actor==="Hero"&&a.street===fhStreet);
-                        if(!ha)return null;
-                        return(
-                          <span className={`seat-action-badge ${trainerActionCssClass(ha.action)}`}>
-                            {trainerActionDisplayVerb(ha.action)}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                </PlayerSeat>
-
-                {/* §3 — Jetons de mise Full Hand : la mise engagée sur la street
-                    courante (contrib du moteur, remise à 0 à chaque street) doit
-                    RESTER visible au bet anchor jusqu'à la collecte vers le pot.
-                    Avant, SeatActionZone recevait amount=0 en Full Hand → aucune
-                    pile de jetons au repos, seul le fling passait. */}
-                {(()=>{
-                  let fhSeatBet=0, fhSeatLabel=null;
-                  if(playingFull&&fhStateRef.current&&fhIdForPos(pos)){
-                    /* Ce bloc ne connaissait que deux sièges : un troisième
-                       joueur ne recevait ni montant ni verbe, donc aucune pile
-                       au repos et aucune étiquette d'action. Le montant vient
-                       du moteur, l'étiquette de l'historique du siège. */
-                    fhSeatBet=fhContribOf(pos);
-                    const cle=isH?"Hero":pos;
-                    const ha=[...fhActs].reverse().find(a=>a.actor===cle&&a.street===fhStreet);
-                    fhSeatLabel=ha?trainerActionDisplayVerb(ha.action)
-                      :(!isH&&fhVilAct&&(fhVilAct.pos==null||fhVilAct.pos===pos)
-                        ?(fhVilAct.label||trainerActionDisplayVerb(fhVilAct.action)):null);
-                  }
-                  // Source unique du montant, coup complet compris (seatChipAmount).
-                  const zoneAmount=seatChipAmount(pos);
-                  const zoneLabel=trainerChipVerb(!playingFull?chipLabel:fhSeatLabel)||trainerActionVerb(trainerActionType(lastAct?.id||"BET"));
-                  return(
-                <SeatActionZone
-                  pos={pos}
-                  x={cpx}
-                  y={cpy}
-                  markerMode={actionPt.mode}
-                  markerDeg={actionPt.deviationDeg}
-                  amount={zoneAmount}
-                  label={zoneLabel}
-                  type={trainerVisualActionType((!playingFull?chipLabel:fhSeatLabel)||lastAct?.id||"BET")}
-                  compact={isMobile}
-                  kind={isH?"hero":seatMultiway?"multiway":"villain"}
-                  themeKey={effChipTheme}
-                  colorKey={chipColor}
-                  sizeMode={chipSizeMode}
-                  tableMode={1}
-                  allIn={!!seatActionSource?.isAllIn}
-                />
-                  );
-                })()}
-
-              </React.Fragment>
-            );
-          })}
-
-          {/* DEALER BUTTON — entre le siège BTN et le centre de la table */}
-          {showStaticBlindMarkers&&["SB","BB"].filter(bp=>!seatShowsChips(bp)).map(bp=>{
-            const p=getSeatRelativeMarkerPosition({layout:trainingLayout,pos:bp,markerType:"BLIND",numTables:1,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-            return(
-              <div key={`blind-1t-${bp}`} data-seat={bp} className="pf-blind-anchor" style={{left:`${p.x}%`,top:`${p.y}%`}}>
-                <BlindChipStack amount={postedBlinds[bp]} label={bp} themeKey={effChipTheme} colorKey={chipColor} sizeMode={chipSizeMode} tableMode={1}/>
-              </div>
-            );
-          })}
-
-          {(()=>{
-            const d=getSeatRelativeMarkerPosition({layout:trainingLayout,markerType:"DEALER",numTables:1,hasBoard:hasVisibleBoard,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-            return <div className="dealer-btn dealer-btn-v2" style={{left:`${d.x}%`,top:`${d.y}%`}}><img src={dealerSvgUrl} alt="D" draggable="false" style={{width:"100%",height:"100%",display:"block"}}/></div>;
-          })()}
-
-          {compactActionLine()&&<div className="table-action-line"><strong>{spot.street}</strong> {compactActionLine()}</div>}
-
-          {spot.toCall>0&&(
-            <div className="pf-facing-label" style={{position:"absolute",bottom:"1%",left:"50%",transform:"translateX(-50%)",fontSize:9,color:T.amber,fontFamily:T.mono,whiteSpace:"nowrap",zIndex:31,fontWeight:700,background:"rgba(255,138,0,.12)",padding:"1px 8px",borderRadius:10,border:"1px solid rgba(255,138,0,.25)",display:"flex",gap:6,alignItems:"center"}}>
-              {answered===null&&!vact&&spotCtx.facing&&<span style={{color:"#c090ff"}}>Face à {spotCtx.facing.label} {fmt(spotCtx.facing.amount)}</span>}
-              <span>À payer : {fmt(spot.toCall)}</span>
-            </div>
-          )}
-
-         </div>{/* ── fin ZONE TABLE ── */}
-         </div>{/* ── fin t1-zone-fit ── */}
+         <div className="t1-zone-fit">{renderTable("t1-table-area")}</div>
 
           {/* ══ ACTIONS HÉRO — centrées sous la table (maquette v2 : actions puis sizings) ══
               La hauteur réservée est MESURÉE (cf. `reserveActionsPx`) : sans elle,
@@ -6857,8 +5465,8 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
             streets. */}
         {titleNode}
         {STREETS.map(s=>{
-          const done=STREETS.indexOf(s)<STREETS.indexOf(spot.street);
-          const cur=s===spot.street;
+          const done=STREETS.indexOf(s)<STREETS.indexOf(streetVue);
+          const cur=s===streetVue;
           return <span key={s} style={{
             padding:"1px 7px",borderRadius:20,fontSize:8,fontFamily:T.stats,fontWeight:700,letterSpacing:".05em",
             background:cur?"var(--pf27-accent-soft)":"transparent",
@@ -6897,362 +5505,7 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
 
            On PINCE donc les deux bornes sur la même valeur : la cellule décide
            encore de la TAILLE, jamais de la FORME. ── */}
-      <div className="mt-zone-fit" style={isMobile?undefined:(()=>{
-        const ar=trainerZoneAspect(numTables,trainingLayout.tableGeometry).toFixed(4);
-        return{"--pf-zone-ar-min":ar,"--pf-zone-ar-max":ar};
-      })()}>
-      <div className="training-table-zone" ref={ringScaleRef} data-pf-spot={spotProbe} data-pf-ledger={ledgerProbe} data-pf-fullhand={fullHandProbe} style={{
-        /* Le board suit la hauteur REELLE du feutre (§21/§34). La densite seule
-           ne suffit pas : a 1366x768 la mosaique 4T tombe a 133px de feutre et
-           un board de 37px y repassait sur les cartes du Hero (mesure -18.6px).
-           La variable est posee ICI parce que c'est le seul noeud qui connait la
-           mesure ; elle est heritee, donc elle prime sur celle de la tuile. */
-        "--pf-d-board-zoom":trainerBoardZoom(numTables,{feltH:feltHeightPx(ringGeom,numTables,trainingLayout.tableGeometry),tight:tightViewport,corridorPx}),
-        "--pf-bet-max-w":`${betBadgeMaxWidthPx(numTables,feltWidthPx)}px`,
-        ...(isMobile?{paddingBottom:cfg.pb}:null),
-      }}>
-
-        {/* FEUTRE OVALE PREMIUM — multi-table (bleu-nuit, cohérent avec le 1T figé) */}
-        <div className={`felt-oval${errorFlash?" pf27-err":phase==="hero"?" pf27-turn":""}`} style={{
-          position:"absolute",top:`${trainingLayout.tableGeometry.top}%`,left:`${trainingLayout.tableGeometry.left}%`,right:`${trainingLayout.tableGeometry.right}%`,bottom:`${trainingLayout.tableGeometry.bottom}%`,
-          background:"radial-gradient(ellipse at 50% 25%,rgba(26,62,115,.95) 0%,rgba(13,38,78,.99) 38%,rgba(6,20,46,.998) 70%,#030b1e 100%)",
-          border:"1px solid rgba(255,214,121,.58)",
-          borderRadius:"50%",
-          boxShadow:errorFlash
-            ?`inset 0 0 118px rgba(0,0,0,.62),inset 0 20px 48px rgba(255,255,255,.04),0 0 0 3px rgba(5,15,12,.95),0 0 0 5px rgba(255,69,96,.62),0 0 34px rgba(255,69,96,.28)`
-            :phase==="hero"
-              ?`inset 0 0 118px rgba(0,0,0,.58),inset 0 20px 48px rgba(255,255,255,.045),0 0 0 3px rgba(5,15,12,.95),0 0 0 5px rgba(218,156,48,.7),0 0 0 8px rgba(0,191,255,.16),0 20px 54px rgba(0,0,0,.82),0 0 38px rgba(0,140,255,.18)`
-              :`inset 0 0 118px rgba(0,0,0,.58),inset 0 20px 48px rgba(255,255,255,.04),0 0 0 3px rgba(5,15,12,.95),0 0 0 5px rgba(31,139,255,.26),0 0 0 8px rgba(255,194,71,.07),0 20px 54px rgba(0,0,0,.82),0 0 34px rgba(0,140,255,.14)`,
-          transition:"box-shadow .25s",
-          overflow:"hidden",
-          filter:"drop-shadow(0 0 24px rgba(0,191,255,.1))",
-        }} key={dk}>
-          {/* Rail intérieur */}
-          <div style={feltRailStyle(numTables,"outer",trainingLayout.tableGeometry)}/>
-          <div style={feltRailStyle(numTables,"inner",trainingLayout.tableGeometry)}/>
-
-          {/* POT + BOARD — multi-table */}
-          {(()=>{
-            const hasBoard=(!playingFull&&spot.board.length>0)||(playingFull&&fhVisBoard.length>0);
-            const boardCards=!playingFull?spot.board:fhVisBoard;
-            const potPt=centreAnchors.pot;
-            const boardPt=centreAnchors.board||boardPointFor(numTables);
-            // STANDARD 1T propagé au multi : pot sous le siège du haut, board dessous,
-            // pot préflop dégagé — mêmes ancres % que le 1T (calées sur l'ellipse).
-            const n=seatOrder.length;
-            // Multi : le feutre est plus court → on ESPACE davantage pot et board
-            // (pot un poil plus bas pour dégager le siège du haut, board nettement
-            // plus bas pour la marge de 16px demandée par la maquette §5/§11).
-            // 3T/4T : le couloir central (bas du siège haut → haut de la grappe Hero)
-            // est trop court pour descendre le board de +13 comme en 2T ; mesuré, il
-            // finissait SOUS les cartes du Hero. On le remonte donc au ras du pot.
-            /* 3T/4T — BUDGET DU COULOIR CENTRAL, mesuré et non estimé.
-               Entre le bas du bloc du siège du haut (rel. 75px de la zone) et le
-               haut des cartes du Hero (rel. 135px) il y a 60px. Il faut y loger
-               le pot (18px) ET le board (33px) + deux écarts de 4px = 59px.
-               Les offsets d'origine (+9 pour le pot, +7 pour le board) les
-               posaient tous les deux 20px trop bas : le board passait sous les
-               cartes du Hero et le pot mordait le board (mesuré 306px² de
-               recouvrement board↔pot, 280px² board↔cartes). */
-            /* Les decalages par mode vivent desormais DANS trainerPotAnchorPoint /
-               trainerBoardAnchorPoint : le rendu et le placement des mises ne peuvent
-               plus diverger (defaut d'origine : la mise visait y=50 quand le pot
-               etait dessine a y=44). */
-            const potYboard=potPt.y,potYpre=potPt.y,boardY=boardPt.y;
-            return(
-              <>
-                {/* Pot : compact inline si board, centré gros si pas board */}
-                {hasBoard?(
-                  <div className={`pf-pot-readout compact${potAnim?" pot-val-pop":""}`} style={{position:"absolute",top:`${potYboard}%`,left:`${potPt.x}%`,transform:"translate(-50%,-50%)",zIndex:TABLE_Z.pot}}>
-                    <TrainingPotStack value={potAffiche} compact themeKey={effChipTheme} colorKey={chipColor} sizeMode={chipSizeMode} tableMode={numTables}/>
-                    <span className="pf-pot-label">POT</span>
-                    <span className="pf-pot-value">{fmt(potAffiche)}</span>
-                  </div>
-                ):(
-                  <div className={`pf-pot-readout${numTables>=2?" compact":""}${potAnim?" pot-val-pop":""}`} style={{position:"absolute",top:`${potYpre}%`,left:`${potPt.x}%`,transform:"translate(-50%,-50%)",zIndex:TABLE_Z.pot}}>
-                    <TrainingPotStack value={potAffiche} compact={numTables>=2} themeKey={effChipTheme} colorKey={chipColor} sizeMode={chipSizeMode} tableMode={numTables}/>
-                    <span className="pf-pot-label">POT</span>
-                    <span className="pf-pot-value">{fmt(potAffiche)}</span>
-                  </div>
-                )}
-                {/* Board centré — taille cfg.board adaptée par numTables (zoom ×0.5 via .mt-board-zone) */}
-                {hasBoard&&(
-                  <div key={`board-mt-${boardKey}`} className="mt-board-zone" style={{position:"absolute",top:`${boardY}%`,left:`${boardPt.x}%`,transform:"translate(-50%,-50%)",display:"flex",gap:cfg.boardGap,zIndex:TABLE_Z.board,alignItems:"center",filter:"drop-shadow(0 4px 18px rgba(0,0,0,.8)) drop-shadow(0 0 12px rgba(0,0,0,.5))"}}>
-                    {boardCards.map((c,i)=>(
-                      <div key={i} className="board-card-in" style={{animationDelay:`${i*.07}s`}}>
-                        <Card r={c.r} s={c.s} size={cfg.board} delay={0}/>
-                      </div>
-                    ))}
-                    {/* Largeur du board complet réservée (script §7) : emplacements
-                       turn/river en attente → aucun recentrage brutal des cartes */}
-                    {Array.from({length:Math.max(0,5-boardCards.length)},(_,i)=>(
-                      <span key={`ph${i}`} className={`mt-board-ph card-${cfg.board}`} aria-hidden="true"/>
-                    ))}
-                  </div>
-                )}
-              </>
-            );
-          })()}
-
-          {/* Phase flash overlay */}
-          {phaseFlash&&<div className="phase-flash"/>}
-          {potDelta&&<div className="pot-delta" style={{top:`${centreAnchors.pot.y-9}%`,left:`${centreAnchors.pot.x}%`,fontSize:numTables>=3?7:9,padding:numTables>=3?"1px 5px":"2px 7px"}}>+{fmt(potDelta.amount)}</div>}
-          <ChipAnimation event={chipMove} compact={numTables>=3}/>
-          {/* Chips animations directionnels */}
-          {/* COLLECTE — un jeton par contributeur, partant de SON ancre de mise
-              vers le pot (§9/§27). Rendu ici, dans le feutre, pour partager le
-              repere des ancres avec les tas au repos. */}
-          <CollectChips chips={collectChips} pot={centreAnchors.pot} anchorOf={anchorForSeat} numTables={numTables}/>
-          {heroChip&&<div className="chip-hero-fly"><span>{heroChip}</span></div>}
-          {vilChip&&<div className="chip-vil-fly"><span>{vilChip}</span></div>}
-          {/* CHIP ANIM legacy */}
-          {chipAnim&&<div className="chip-fly"><span>{chipAnim}</span></div>}
-        </div>
-
-        {/* DEALER BUTTON — taille cfg.dbtnSz (aligné sur le siège BTN multi-table) */}
-        {(()=>{
-          const d=getSeatRelativeMarkerPosition({layout:trainingLayout,markerType:"DEALER",numTables,hasBoard:hasVisibleBoard,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-          /* Taille pilotée par la DENSITÉ (§3). `cfg.dbtnSz` était du code mort :
-             `.dealer-btn{width:22px!important}` gagnait sur l'inline, si bien que
-             le bouton D mesurait 22px sur les quatre modes — 13 % de la hauteur du
-             feutre en 3T/4T contre 3 % en 1T. La règle CSS lit désormais la même
-             variable de densité que cette valeur. */
-          const sz=density.dealerSize;
-          return <div className="dealer-btn dealer-btn-v2" style={{left:`${d.x}%`,top:`${d.y}%`,width:sz,height:sz}}><img src={dealerSvgUrl} alt="D" draggable="false" style={{width:"100%",height:"100%",display:"block"}}/></div>;
-        })()}
-
-        {/* SIÈGES — tailles 100% basées sur cfg */}
-        {compactActionLine()&&<div className="table-action-line compact"><strong>{spot.street.slice(0,3)}</strong> {compactActionLine()}</div>}
-
-        {showStaticBlindMarkers&&["SB","BB"].filter(pos=>!seatShowsChips(pos)).map(pos=>{
-          const {x,y}=trainingLayout.seats[pos]||{x:50,y:50};
-          const p=getSeatRelativeMarkerPosition({layout:trainingLayout,pos,markerType:"BLIND",numTables,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-          const bp=y>=76?0.62:0.34; // marqueurs blinds au-dessus des cartes (sièges bas)
-          const bx=x+(50-x)*bp;
-          const by=y+(50-y)*bp;
-          return(
-            <div key={`blind-mt-${pos}`} data-seat={pos} className="pf-blind-anchor" style={{left:`${p.x}%`,top:`${p.y}%`}}>
-              <BlindChipStack amount={postedBlinds[pos]} label={pos} compact={numTables>=3} themeKey={effChipTheme} colorKey={chipColor} sizeMode={chipSizeMode} tableMode={numTables}/>
-            </div>
-          );
-        })}
-
-        {seatOrder.map(pos=>{
-          const coord=trainingLayout.seats[pos];
-          if(!coord)return null;
-          const {x,y}=coord;
-          const isH=pos===spot.hpos, isV=pos===spot.vpos;
-          const seatState=seatStates[pos]||{};
-          const seatFolded=isH?heroFolded:!!seatState.folded;
-          const seatMultiway=!!seatState.multiway&&!isH&&!isV&&!seatFolded;
-          /* §14 — main abattue de ce siège, s'il y en a une. Un joueur couché ne
-             montre jamais : la garde reste ici même si le moteur est déjà d'accord. */
-          const seatRevealedHand=(!isH&&!seatFolded&&fhRevealed)?(fhRevealed[pos]||null):null;
-          const isActive=(activePlayerId==="hero"&&isH)||(activePlayerId==="villain"&&isV)||(!!activePlayerId&&activePlayerId===pos);
-          const sz=cfg.seat;
-          const col=isH?T.gold:isV?"#c090ff":T.text3;
-          const bg=isH?"rgba(255,194,71,.12)":isV?"rgba(155,92,255,.1)":"rgba(31,139,255,.04)";
-          const bord=isH?T.gold:isV?"#9B5CFF":"rgba(26,58,128,.6)";
-          const shadow=isActive
-            ?(isH?`0 0 0 2px rgba(255,194,71,.6),0 0 ${sz*.4}px rgba(255,194,71,.4)`:`0 0 0 2px rgba(155,92,255,.5),0 0 ${sz*.35}px rgba(155,92,255,.3)`)
-            :`0 2px 8px rgba(0,0,0,.5)`;
-          const seatLiveAction=tableAction?.position===pos?tableAction:null;
-          const seatLoggedAction=[...handLog].reverse().find(a=>a.position===pos);
-          const seatActionSource=seatLiveAction||seatLoggedAction||null;
-          const lastAct=isH&&answered!==null
-            ?{id:seatActionSource?.actionType||spot.acts[answered]?.id,l:seatActionSource?.displayLabel||spot.acts[answered].l}
-            :isV&&vact?{id:seatActionSource?.actionType||vact.action,l:seatActionSource?.displayLabel||vact.label}:null;
-          const hasVilBet=isV&&vact&&!["FOLD","CHECK","WIN"].includes(lastAct?.id||vact.action);
-          // Pré-décision : jetons engagés par le vilain (open/3-bet/c-bet) AVANT que Hero agisse
-          /* Ces trois drapeaux etaient conditionnes a « personne n a encore
-             parle » (answered===null && !vact). Des que Hero repondait, l open
-             du vilain et sa propre relance disparaissaient de la table alors
-             qu ils etaient toujours dans le pot — mesure en 4T : « POT 16bb »
-             avec pour tout jeton la blinde de la SB. Un engagement quitte le
-             siege quand il est COLLECTE vers le pot (§27), pas avant. */
-          const mtChipsVivants=!playingFull&&!spotChipsPerimes;
-          const mtPreFacing=mtChipsVivants&&isV&&spotCtx.facing&&spotCtx.facing.position===pos;
-          const mtPreExtra=mtChipsVivants&&!isH&&!isV&&seatState.invested>0;
-          /* ── L'ENGAGEMENT DÉJÀ POSÉ PAR HERO (§3/§25) ──
-             Il manquait en mosaïque, alors que le 1T le dessinait (preChipAmt).
-             Résultat mesuré en 4T : « POT 12bb » avec 0.5bb à la SB et un 3-Bet
-             7.5bb à la BB — l'open de Hero, qui complète la somme, n'était nulle
-             part. Le pot n'était donc pas reconstructible depuis la table, ce que
-             la mission interdit explicitement. Le seuil est le MÊME que celui de
-             seatShowsChips : au-dessus de sa blinde, le siège montre son
-             engagement et le marqueur de blinde s'efface — un seul tas par
-             joueur, jamais deux. */
-          const mtPreHero=mtChipsVivants&&isH&&(spotCtx.heroCommitted||0)>(TRAINER_BLINDS[pos]||0);
-          // Ce que Hero a posé se lit dans ce à quoi il fait face : un 3-bet en
-          // face signifie qu'il a ouvert, un 4-bet qu'il a 3-bet.
-          const mtPreHeroLabel=spotCtx.facing?.kind==="4bet"?"3-Bet":spotCtx.facing?.kind==="3bet"?"Open":"Mise";
-          const eventAmount=roundBb(seatActionSource?.actionEvent?.displayAmount??seatActionSource?.displayAmount??seatActionSource?.committedAmount??seatActionSource?.amountBb??0);
-          // Le dernier coup RENCHERIT sur l engagement deja pose, il ne le remplace pas.
-          const vilPreAmt=roundBb(mtPreFacing?spotCtx.facing.amount:(mtPreExtra?seatState.invested:0));
-          const vilBetAmt=roundBb(Math.max(hasVilBet?eventAmount:0,vilPreAmt));
-          const vilPreLabel=mtPreFacing?spotCtx.facing.label:(mtPreExtra?seatState.lastLabel||"Call":null);
-          const vilChipLabel=(hasVilBet&&vilBetAmt>vilPreAmt-0.011)?(seatActionSource?.actionLabel||trainerActionDisplayVerb(seatActionSource?.actionType,lastAct)):(vilPreLabel||(hasVilBet?trainerActionDisplayVerb(seatActionSource?.actionType,lastAct):null));
-          const heroAnsweredAction=isH&&answered!==null?spot.acts[answered]:null;
-          // ── Action Hero la plus récente (audit libellé) ──
-          // Si Hero a répondu à une mise (call/fold/raise via hero_reply), `tableAction`
-          // porte ce dernier coup réel. On l'utilise comme source de vérité pour que le
-          // jeton affiche « Call 10bb » et non « bet 10bb » (le type de la décision initiale).
-          const heroLiveAction=isH&&seatActionSource?.playerId==="hero"?seatActionSource:null;
-          const heroLiveType=heroLiveAction?(heroLiveAction.actionType||"").toUpperCase()
-            :(heroAnsweredAction?trainerActionType(heroAnsweredAction):null);
-          const hasHeroBet=!!heroLiveType&&!["FOLD","CHECK","CHECK_BACK","WIN"].includes(heroLiveType);
-          const heroBetAmt=hasHeroBet?roundBb(heroLiveAction?.actionEvent?.displayAmount??heroLiveAction?.displayAmount??heroLiveAction?.committedAmount??heroLiveAction?.amountBb??0):0;
-          const heroChipLabel=hasHeroBet
-            ?(heroLiveAction
-                ?(heroLiveAction.actionLabel||trainerActionDisplayVerb(heroLiveType,heroAnsweredAction))
-                :heroAnsweredAction?.l)
-            :null;
-          const heroPreAmt=roundBb(mtPreHero?spotCtx.heroCommitted:0);
-          // Le montant vient de l'engagement de street (source unique, cf. seatChipAmount).
-          const seatActionAmountRaw=seatChipAmount(pos);
-          // Le tas part vers le pot : il quitte son ancre, il n y reste pas.
-          const seatActionAmount=collectingSeats.has(pos)?0:seatActionAmountRaw;
-          /* Le libellé suit le DERNIER coup connu du siège ; à défaut, il dit ce
-             que l'engagement déjà posé raconte (« Open » quand on affronte un
-             3-bet). Un tas sans libellé reste un tas : c'est le montant qui
-             porte l'information (§36). */
-          const seatActionLabel=trainerChipVerb(isH
-            ?(heroChipLabel||(mtPreHero?mtPreHeroLabel:seatState.lastLabel||null))
-            :(vilChipLabel||seatState.lastLabel||null));
-          const seatActionType=hasHeroBet
-            ?(heroLiveType==="3BET"||heroLiveType==="4BET"||heroLiveType==="5BET"?"RAISE":heroLiveType)
-            :trainerVisualActionType(vilChipLabel||vact?.action||seatState.lastAction||"BET");
-          // Jetons poussés vers le centre (au-dessus des cartes) — sièges bas plus loin (anti-chevauchement)
-          const actionPt=getSeatRelativeMarkerPosition({layout:trainingLayout,pos,markerType:"BET",hasBoard:hasVisibleBoard,numTables,ringGeom,heroPos:spot?.hpos,avatarPx:avatarPaintedPx,avatarHeroPx:avatarHeroPaintedPx});
-          const cpx=actionPt.x, cpy=actionPt.y;
-          const isTopSeatMt=y<=24;
-          const isBottomSeatMt=y>=74;
-          /* §8 — LE SIÈGE DOIT SAVOIR DE QUEL CÔTÉ EST « DEHORS ».
-             Le code ne connaissait que haut/bas : les labels recevaient donc
-             EXACTEMENT le même décalage vertical partout (mesuré : plaque
-             +19.9px, pastille +26.3px, dx=0 sur les six sièges). Pour un siège
-             HAUT, « en dessous » pointe vers le board — et la pastille du siège
-             haut le CHEVAUCHAIT (distance mesurée : 0px).
-             La bande morte de ±8 % évite qu'un siège quasi centré bascule d'un
-             flanc à l'autre au moindre changement de structure. */
-          const isLeftSeatMt=x<42;
-          const isRightSeatMt=x>58;
-          /* §4/§5 — l'AXE RADIAL remplace le couple haut/bas pour disposer les
-             zones du siège. Les quatre flags ci-dessus restent : ils servent
-             encore aux tailles de carte et aux règles héritées. */
-          const axisMt=seatAxisClear({seat:{x,y},centre:feltCentrePct,area:seatAreaPx,forbidden:centreExclusion,cardsPx:seatCardsPx(isH),avatarPx:Math.max(24,sz),gapPx:density.seatGap||2});
-          /* ── ANCRAGE PAR LE CENTRE DE L'AVATAR (§1) ──
-             Ce qu'on pose sur l'anneau est un BLOC (cartes ▸ avatar ▸ plaque), pas
-             un avatar. L'ancrer par une fraction arbitraire de sa propre hauteur
-             (-22% en haut, -36% en bas, -50% sur les flancs) laissait donc le
-             médaillon tomber où la composition du bloc voulait bien — et elle
-             diffère selon le siège (cartes fermées du Hero ≫ dos de cartes) et
-             selon la street. Mesuré avant correction, rayon normalisé du CENTRE
-             de l'avatar sur l'ellipse du feutre (ρ=1 ⇒ pile sur l'anneau) :
-               3T ρ = 0.643 … 0.949  (écart-type 0.116)
-               4T ρ = 0.637 … 0.952  (écart-type 0.119)
-             — le siège du HAUT flottait 36 % à l'intérieur du tapis.
-             Correction : le bloc se réduit en flux au SLOT AVATAR, les cartes et
-             la plaque passent hors flux (au-dessus / au-dessous). Un simple
-             translate(-50%,-50%) met alors le centre du médaillon exactement sur
-             le point d'anneau, quels que soient le siège, la street et le contenu.
-             Le transform vit en CSS (bloc DENSITÉ) — plus de valeur par siège. */
-          const mtHeroCardSize=isTopSeatMt?(numTables===2?"md":numTables===3?"smp":"sm"):cfg.heroCard;
-          const mtHeroGap=isTopSeatMt?Math.max(1,(numTables>=3?1:2)):(numTables>=3?2:4);
-          return(
-            <React.Fragment key={pos}>
-            <PlayerSeat pos={pos} mode={`${numTables}T`} radial={axisMt} className={`pf-mt-seat pf-seat-avatar-anchored${seatFolded&&!isH?" pf-mt-seat-folded":""}${seatMultiway?" pf-mt-seat-multiway":""}${isTopSeatMt?" pf-mt-seat-top":""}${isBottomSeatMt?" pf-mt-seat-bottom":""}${isLeftSeatMt?" pf-mt-seat-left":""}${isRightSeatMt?" pf-mt-seat-right":""}`} style={{left:`${x}%`,top:`${y}%`,zIndex:TABLE_Z.seat}}>
-
-              {/* HORS FLUX — au-dessus de l'avatar : cartes du siège */}
-              <div className="pf-seat-inward pf-seat-above">
-                {isH&&(
-                  <HeroHoleCards cards={spot.hand} size={mtHeroCardSize} folded={seatFolded} gap={mtHeroGap} compact={numTables>=3}/>
-                )}
-                {/* §4 — UN SIÈGE COUCHÉ NE PORTE PLUS DE MAIN.
-                    La mosaïque peignait un « muck » : deux dos grisés, tournés,
-                    avec un tampon FOLD. Le 1T, lui, les retirait. Deux réponses
-                    au même état, et la mosaïque gardait à l écran des cartes
-                    qui ne sont plus dans le coup — mesuré, 179 relevés sur une
-                    session 4T, jusque dans les streets suivantes.
-                    L information n est pas perdue : le siège entier est dégradé
-                    (.pf-mt-seat-folded) et porte son badge « Fold ». */}
-                {!isH&&!seatFolded&&(
-                  <SeatOpponentCards revealed={seatRevealedHand} size={cfg.vilCard} animated={isV&&(thinking||fhVilThink)&&!seatFolded} gap={numTables>=3?1:2} compact={numTables>=3} muted={!isV&&!seatMultiway}/>
-                )}
-              </div>
-
-              {/* EN FLUX — le slot avatar, et lui seul : c'est la boîte du siège,
-                  donc c'est son centre qui se pose sur l'anneau doré. */}
-              <div
-                className={`pf-seat-avatar-slot${isH?(isActive?" seat-active-hero seat-hero-halo":" seat-hero-halo"):""}${seatFolded&&isH?" seat-folded":""}`}
-                style={{
-                  width:isH?sz+12:sz+10,height:sz+2,borderRadius:"50%",
-                  background:"transparent",
-                  border:0,
-                  boxShadow:"none",
-                  display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
-                  position:"relative",transition:"box-shadow .2s",
-                }}>
-                {isH&&isActive&&<div className="hero-seat-badge" style={{fontSize:numTables>=3?"5.5px":"6px",padding:"1px 5px",top:"-16px"}}>{numTables>=3?"TOI":"A toi"}</div>}
-                {isV&&isActive&&<div className="hero-seat-badge" style={{fontSize:numTables>=3?"5px":"6px",padding:"1px 5px",top:"-16px",background:"rgba(155,92,255,.18)",borderColor:"rgba(155,92,255,.45)",color:"#c090ff"}}>{numTables>=3?"IA...":"Reflechit"}</div>}
-                <PlayerAvatarPremium isHero={isH} isVillain={isV} profile={isV?spot.vtype:isH?"Hero":seatState.profile||trainerSeatAvatarProfile(pos)} size={Math.max(24,sz)} active={isActive||seatMultiway} compact={numTables>=3}/>
-
-                {/* Active indicator */}
-                {isActive&&isH&&<div style={{position:"absolute",top:-6,right:-6,width:Math.round(sz*.22),height:Math.round(sz*.22),borderRadius:"50%",background:T.gold,display:"flex",alignItems:"center",justifyContent:"center",fontSize:Math.round(sz*.12),fontWeight:900,color:"#030712",boxShadow:"0 0 8px rgba(255,194,71,.8)"}}>{numTables<=2?"▶":""}</div>}
-                {/* Thinking dots */}
-                {(thinking||fhVilThink)&&isV&&<div style={{position:"absolute",bottom:-Math.round(sz*.3)}}><span className="think"><span>·</span><span>·</span><span>·</span></span></div>}
-              </div>
-
-              {/* HORS FLUX — sous l'avatar : plaque, statut, badge d'action */}
-              <div className={`pf-seat-outward pf-seat-below${seatFolded&&isH?" seat-folded":""}`}>
-              <div className="pf-mt-nameplate" style={{fontSize:cfg.fstk-1,color:isH?T.gold:isV?"#c090ff":T.text4}}>
-                {isH&&<span className="pf-seat-hero-chip" style={{fontSize:numTables>=3?5:6,padding:"1px 5px",margin:0}}>HERO</span>}
-                <span style={{fontFamily:"'Space Grotesk',sans-serif",fontWeight:900,lineHeight:1}}>{pos}</span>
-                {/* Même source qu'en 1T (C2) : le tapis restant du ledger. La
-                    mosaïque affichait « 60bb » sur les quatre tables. */}
-                <span className="seat-card-stack" style={{fontFamily:"'JetBrains Mono',monospace",fontWeight:800,lineHeight:1,color:isH?T.gold:T.text3}}>{fmt(seatRemainingStack(pos))}</span>
-              </div>
-              {seatFolded&&!isH&&<span className="pf-fold-chip" style={{fontSize:numTables>=3?5.5:6.5,padding:numTables>=3?"1px 5px":"2px 6px",marginTop:1}}>Fold</span>}
-              {seatMultiway&&<span className="pf-multiway-chip" style={{fontSize:numTables>=3?5.5:6.5,padding:numTables>=3?"1px 5px":"2px 6px",marginTop:1}}>In pot</span>}
-              {/* Badge action */}
-              {lastAct&&!playingFull&&!(seatActionAmount>0)&&(()=>{
-                // Type réel le plus récent (audit libellé) : la réponse Hero (fold/call/raise)
-                // prime sur l'acte de décision initial pour la couleur du badge.
-                const aId=isH?(heroLiveAction?heroLiveType:spot.acts[answered]?.id):vact?.action;
-                const aCls=aId==="FOLD"?"action-fold":aId==="CALL"?"action-call":aId==="CHECK"||aId==="CHECK_BACK"?"action-check":aId==="RAISE"||aId==="3BET"||aId==="4BET"||aId==="5BET"?"action-raise":aId==="ALLIN"?"action-allin":"action-bet";
-                return <span className={`seat-action-badge ${aCls}`} style={{fontSize:cfg.fstk-2,padding:"2px 5px",marginTop:1,maxWidth:numTables>=3?82:118,overflow:"hidden",textOverflow:"ellipsis"}}>{lastAct.l}</span>;
-              })()}
-              </div>{/* ── fin pf-seat-below ── */}
-            </PlayerSeat>
-            <SeatActionZone
-              pos={pos}
-              x={cpx}
-              y={cpy}
-              markerMode={actionPt.mode}
-              markerDeg={actionPt.deviationDeg}
-              amount={seatActionAmount}
-              label={seatActionLabel||trainerActionVerb(seatActionType)}
-              type={seatActionType}
-              /* ── LE TAS SE MESURE EN PART DE FEUTRE, PAS EN PIXELS (§21/§34) ──
-                 Le format compact ne s'appliquait qu'à partir de 3 tables. Le 2T
-                 gardait donc le tas PLEINE TAILLE sur un feutre deux fois plus
-                 petit : mesuré à 1600×950, 88.6px de tas pour 357px de feutre —
-                 24.8 % de la largeur, contre 14 à 16.5 % partout ailleurs. C'est
-                 ce surdimensionnement qui poussait le tas du Hero sur le board
-                 (30 chevauchements relevés en coup complet). */
-              compact={isMobile||numTables>=2}
-              kind={isH?"hero":seatMultiway?"multiway":"villain"}
-              themeKey={effChipTheme}
-              colorKey={chipColor}
-              sizeMode={chipSizeMode}
-              tableMode={numTables}
-              allIn={!!seatActionSource?.isAllIn}
-            />
-            </React.Fragment>
-          );
-        })}
-      </div>
-      </div>{/* ── fin mt-zone-fit ── */}
+      <div className="mt-zone-fit">{renderTable("training-table-zone")}</div>
 
       {/* ══ SOUS LA TABLE — RÉGION BORNÉE ══════════════════════════════════
          Tout ce qui vit sous le feutre (bandeau de décision, réaction du
@@ -8137,7 +6390,9 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
      panneau déjà parti. Reste la moitié utile — replier le panneau d'ANALYSE
      quand la fenêtre est trop étroite pour loger mosaïque + 320 px. */
   const autoFoldedRef=useRef(false);
-  useEffect(()=>{
+  /* Avant peinture : en effet différé, les tables s'affichaient d'abord étroites,
+     panneau ouvert, puis grandissaient une seconde plus tard. */
+  useLayoutEffect(()=>{
     if(isMobile)return;
     const shouldFold=narrowStage&&started&&!done&&ntables>1;
     if(shouldFold&&!autoFoldedRef.current){

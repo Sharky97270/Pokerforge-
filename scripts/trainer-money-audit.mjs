@@ -12,7 +12,7 @@
  * — quel que soit le moteur derrière.
  *
  * Ce script ne lit pas des pixels : il lit les VALEURS que le rendu écrit
- * (.pf-pot-value, .seat-card-stack, .gto-btn-sizing…) et confronte chacune aux
+ * (.pf-pot-value, .tb-stack, .gto-btn-sizing…) et confronte chacune aux
  * autres. Chaque écart est rendu avec les nombres qui le prouvent.
  *
  * INVARIANTS VÉRIFIÉS
@@ -80,25 +80,25 @@ const HELPERS = () => {
       const q = s => [...root.querySelectorAll(s)];
       const potEl = root.querySelector('.pf-pot-value');
       const pot = potEl ? bb(potEl.textContent) : null;
-      /* 1T pose des `.pf-seat-nameplate`, la mosaique des `.pf-mt-nameplate` :
+      /* 1T pose des `.pf-seat-nameplate`, la mosaique des `.tb-pod` :
          l'ancienne sonde ne lisait que les premieres, donc l'invariant I1 ne
          pouvait pas se declencher en 2T/3T/4T (limite §6 de l'audit). */
       const POS_RE = /^(UTG\+1|UTG|MP|LJ|HJ|CO|BTN|SB|BB|EP)$/;
-      const seats = q('.pf-seat-nameplate, .pf-mt-nameplate').map(n => {
+      const seats = q('.tb-pod').map(n => {
         const spans = [...n.querySelectorAll('span')];
-        const posEl = n.querySelector('.seat-card-pos') || spans.find(e => POS_RE.test((e.textContent || '').trim()));
+        const posEl = n.querySelector('.tb-pos') || spans.find(e => POS_RE.test((e.textContent || '').trim()));
         return {
           pos: ((posEl || {}).textContent || '?').trim(),
-          stack: bb((n.querySelector('.seat-card-stack') || {}).textContent),
+          stack: bb((n.querySelector('.tb-stack') || {}).textContent),
         };
       });
       /* Jetons peints devant les sièges — engagements ET marqueurs de blinde.
          Un seul tas par joueur (cf. seatShowsChips) : on prend donc TOUT ce qui
          porte un montant sur le feutre, hors pot et hors plaques de tapis. */
-      const felt = root.querySelector('.felt-oval') || root;
+      const felt = root.querySelector('.tb-root') || root;
       const chips = [...felt.querySelectorAll('*')]
         .filter(e => e.children.length === 0 && /^-?\d+(\.\d+)?bb$/.test((e.textContent || '').trim()))
-        .filter(e => !/pf-pot-value|seat-card-stack/.test(e.className || ''))
+        .filter(e => !/pf-pot-value|tb-stack/.test(e.className || ''))
         .map(e => ({ cls: String(e.className || '(none)'), amount: bb(e.textContent) }))
         .filter(c => c.amount != null);
       const acts = q('button.gto-btn').filter(b => b.getBoundingClientRect().width > 0).map(b => ({

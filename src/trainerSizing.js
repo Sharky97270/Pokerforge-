@@ -243,6 +243,9 @@ function simple(id, label, sizingText, hint, action) {
 function familyOf(id, label, ctx) {
   const t = `${id} ${label}`.toUpperCase();
   if (id === "FOLD" || /\bFOLD\b/.test(t)) return "FOLD";
+  /* « Check-raise » est une RELANCE : le mot « check » n'y désigne que le tour
+     d'avant. Le lire comme un check offrait de passer face à une mise. */
+  if (/\bCHECK\s*[-/]?\s*RAISE\b|\bX\/R\b/.test(t)) return "RAISE";
   if (id === "CHECK" || id === "CHECK_BACK" || /\bCHECK\b/.test(t)) return "CHECK";
   if (id === "CALL") return "CALL";
   if (id === "ALLIN" || /\b(ALL-?IN|SHOVE|PUSH|JAM|RESHOVE|TAPIS)\b/.test(t)) return "ALLIN";

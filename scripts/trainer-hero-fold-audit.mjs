@@ -98,13 +98,13 @@ const PROBE = () => {
   const conteneurs = tuiles.length ? tuiles : [document.querySelector('.t1-table-area') || document.body];
 
   return conteneurs.map(c => {
-    const wrap = [...c.querySelectorAll('.hero-card-wrap')].filter(vu)[0] || null;
-    const cartes = wrap ? [...wrap.querySelectorAll('.card')].filter(vu) : [];
+    const wrap = [...c.querySelectorAll('.tb-hero-cards')].filter(vu)[0] || null;
+    const cartes = wrap ? [...wrap.querySelectorAll('.tb-card')].filter(vu) : [];
     const c0 = cartes[0] || null;
     /* Les cartes ADVERSES visibles dans la même tuile : la règle Hero ne doit
        rien leur faire. */
-    const dosVilains = [...c.querySelectorAll('.pf-villain-backs')].filter(vu).length;
-    const facesVilaines = [...c.querySelectorAll('.pf-showdown-hand')].filter(vu).length;
+    const dosVilains = [...c.querySelectorAll('.tb-seat:not(.folded) .tb-backs')].filter(vu).length;
+    const facesVilaines = [...c.querySelectorAll('.tb-showdown')].filter(vu).length;
     const boutons = [...c.querySelectorAll('button')].filter(b => vu(b) && !b.disabled)
       .map(b => (b.textContent || '').replace(/\s+/g, ' ').trim());
     return {
@@ -112,8 +112,8 @@ const PROBE = () => {
       nbCartes: cartes.length,
       /* Les rangs peints : si la sous-brillance « supprimait » la main, on le
          verrait ici — et c'est ce qu'on refuse. */
-      rangs: cartes.map(k => ((k.querySelector('.card-corner-r') || {}).textContent || '') + ((k.querySelector('.card-corner-s') || {}).textContent || '')),
-      classeCouche: wrap ? /hero-cards--folded/.test(wrap.className || '') : null,
+      rangs: cartes.map(k => k.textContent || ''),
+      classeCouche: wrap ? wrap.hasAttribute('data-folded') : null,
       opaciteCarte: c0 ? +getComputedStyle(c0).opacity : null,
       opaciteEffective: c0 ? opaciteEffective(c0) : null,
       /* Qui atténue, exactement ? Sans cette chaîne, une opacité effective hors
@@ -127,7 +127,7 @@ const PROBE = () => {
       boutons,
       aFold: boutons.some(t => /^fold/i.test(t)),
       street: (() => {
-        const n = c.querySelectorAll('.pf-board-zone .card').length;
+        const n = c.querySelectorAll('.tb-board .tb-card').length;
         return n >= 5 ? 'river' : n === 4 ? 'turn' : n >= 3 ? 'flop' : 'preflop';
       })(),
     };
@@ -201,7 +201,7 @@ try {
     }
     await click('Lancer la session', false);
     for (let i = 0; i < 60; i++) {
-      if (await page.evaluate(() => document.querySelectorAll('.felt-oval').length > 0)) break;
+      if (await page.evaluate(() => document.querySelectorAll('.tb-felt').length > 0)) break;
       await sleep(400);
     }
     await sleep(1400);
@@ -299,7 +299,7 @@ try {
       const vu = el => { const b = el.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
       const tuiles = [...document.querySelectorAll('.mt-slot')].filter(vu);
       const cible = tuiles.length ? tuiles[0] : document;
-      return cible.querySelectorAll('.pf-board-zone .card').length;
+      return cible.querySelectorAll('.tb-board .tb-card').length;
     });
     const entreDansLeCoup = () => page.evaluate(() => {
       const vu = el => { const b = el.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
@@ -410,16 +410,16 @@ try {
         const vu = el => { const b = el.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
         const tuiles = [...document.querySelectorAll('.mt-slot')].filter(vu);
         const cible = tuiles.length ? tuiles[i] : document;
-        const w = [...cible.querySelectorAll('.hero-card-wrap')].filter(vu)[0];
+        const w = [...cible.querySelectorAll('.tb-hero-cards')].filter(vu)[0];
         if (!w) return null;
-        const c = [...w.querySelectorAll('.card')].filter(vu)[0];
+        const c = [...w.querySelectorAll('.tb-card')].filter(vu)[0];
         if (!c) return null;
         const R = e => { const b = e.getBoundingClientRect(); return { x: +b.x.toFixed(2), y: +b.y.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2) }; };
         const avecClasse = { carte: R(c), wrap: R(w) };
-        w.classList.remove('hero-cards--folded');
+        w.removeAttribute('data-folded');
         void w.offsetHeight;
         const sansClasse = { carte: R(c), wrap: R(w) };
-        w.classList.add('hero-cards--folded');
+        w.setAttribute('data-folded','1');
         return { avecClasse, sansClasse };
       }, iFold);
       if (geo) {

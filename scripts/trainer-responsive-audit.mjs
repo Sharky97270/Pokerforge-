@@ -159,8 +159,8 @@ const HELPERS = () => {
       const familles = [
         { id: 'panneau', sel: '.pf-p2-irow, .pf-p2-h' },
         { id: 'timeline', sel: '.pf-p2-tl-track, .pf-p2-tl-lbl, .pf-p2-tl-step' },
-        { id: 'lecture-pot', sel: '.pf-pot-label, .pf-pot-value' },
-        { id: 'jetons', sel: '.pf-pot-chip-cluster, .pf-fold-chip, .pf-chip-stack' },
+        { id: 'lecture-pot', sel: '.tb-pot small, .pf-pot-value' },
+        { id: 'jetons', sel: '.tb-fold, .tb-chip' },
       ];
       const boites = [];
       const vus = new Set();

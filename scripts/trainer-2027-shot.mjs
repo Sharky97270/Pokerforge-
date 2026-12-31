@@ -15,12 +15,14 @@ try{
   const page=await browser.newPage();
   await page.goto(URL,{waitUntil:'networkidle2'});
   const click=t=>page.evaluate(t=>{const el=[...document.querySelectorAll('button,.ntab,.mtbtn')].find(x=>x.textContent.trim()===t||x.textContent.includes(t));if(el){el.click();return true}return false},t);
-  await click('Entraineur GTO');await sleep(800);
+  await page.waitForFunction(()=>[...document.querySelectorAll('button,.ntab')].some(x=>x.textContent.includes('Entraineur GTO')),{timeout:15000});await click('Entraineur GTO');await sleep(1500);
   await click(TABLES);await sleep(200);
   await click('Lancer la session');await sleep(1500);
+  if(process.argv.includes('--brut')){await page.screenshot({path:OUT});process.exit(0);}
   await click('Afficher la solution');await sleep(300);
   // Répond sur chaque table : premier bouton d'action visible non-fold.
-  await page.evaluate(()=>{for(const b of [...document.querySelectorAll('button.gto-btn')].filter(x=>x.getBoundingClientRect().width>0)){if(!/Fold/i.test(b.textContent)){b.click();}}});
+  // Une seule action par table : deux clics dans le même instant ne sont pas un geste de joueur.
+  await page.evaluate(()=>{const z=document.querySelectorAll('.mt-slot');for(const s of z.length?z:[document]){[...s.querySelectorAll('button.gto-btn')].find(x=>x.getBoundingClientRect().width>0&&!/Fold/i.test(x.textContent))?.click();}});
   await sleep(2500);
   await page.addStyleTag({content:'*,*::before,*::after{animation:none!important;transition:none!important;}'});
   await sleep(300);
