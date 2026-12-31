@@ -1,6 +1,6 @@
 {
-  "ts": "2026-08-24T23:07:37.682Z",
-  "url": "http://localhost:7799",
+  "ts": "2026-12-31T01:03:17.908Z",
+  "url": "http://localhost:7788",
   "mainsParConfig": 3,
   "configurations": [
     {
@@ -12,13 +12,13 @@
       "tables": 1,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 466,
+      "feuillesMesurees": 475,
       "colonnes": [
         {
           "cls": "",
-          "left": 414,
+          "left": 186,
           "right": 1600,
-          "w": 1186,
+          "w": 1414,
           "flex": "1 1 0%",
           "minWidth": "0px",
           "position": "static"
@@ -57,13 +57,13 @@
       "tables": 2,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 590,
+      "feuillesMesurees": 587,
       "colonnes": [
         {
           "cls": "",
-          "left": 414,
+          "left": 186,
           "right": 1600,
-          "w": 1186,
+          "w": 1414,
           "flex": "1 1 0%",
           "minWidth": "0px",
           "position": "static"
@@ -102,13 +102,13 @@
       "tables": 3,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 655,
+      "feuillesMesurees": 656,
       "colonnes": [
         {
           "cls": "",
-          "left": 414,
+          "left": 186,
           "right": 1600,
-          "w": 1186,
+          "w": 1414,
           "flex": "1 1 0%",
           "minWidth": "0px",
           "position": "static"
@@ -147,13 +147,13 @@
       "tables": 4,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 779,
+      "feuillesMesurees": 761,
       "colonnes": [
         {
           "cls": "",
-          "left": 414,
+          "left": 186,
           "right": 1600,
-          "w": 1186,
+          "w": 1414,
           "flex": "1 1 0%",
           "minWidth": "0px",
           "position": "static"
@@ -192,13 +192,13 @@
       "tables": 1,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 483,
+      "feuillesMesurees": 466,
       "colonnes": [
         {
           "cls": "",
-          "left": 414,
+          "left": 186,
           "right": 1046,
-          "w": 632,
+          "w": 860,
           "flex": "1 1 0%",
           "minWidth": "0px",
           "position": "static"
@@ -237,13 +237,13 @@
       "tables": 2,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 373,
+      "feuillesMesurees": 570,
       "colonnes": [
         {
           "cls": "",
-          "left": 244,
+          "left": 186,
           "right": 1046,
-          "w": 802,
+          "w": 860,
           "flex": "1 1 0%",
           "minWidth": "0px",
           "position": "static"
@@ -282,7 +282,7 @@
       "tables": 1,
       "relevés": 3,
       "scrollHorizontal": false,
-      "feuillesMesurees": 285,
+      "feuillesMesurees": 275,
       "colonnes": [
         {
           "cls": "",

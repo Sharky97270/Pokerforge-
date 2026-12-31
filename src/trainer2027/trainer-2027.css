@@ -259,6 +259,34 @@
 .pf27 .pf-p2-tl-track{background:var(--pf27-s3)!important;}
 .pf27 .pf-mt-panel-toggle{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-2)!important;box-shadow:none!important;}
 
+/* ── Stratégie (phase 2) : barre empilée, lignes d'action, mini-matrice ── */
+.pf27{--pf27-fold-cell:#2A3A55;}
+.pf27 .pf27-freqstack{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;background:var(--pf27-s3);}
+.pf27 .pf27-freqstack i{display:block;min-width:3px;}
+.pf27 .pf27-freqstack i.chosen{box-shadow:inset 0 0 0 2px #fff;}
+.pf27 .pf-p2-actrow{background:var(--pf27-s2)!important;outline:none!important;border:1px solid transparent;}
+.pf27 .pf-p2-actrow.best{background:rgba(54,194,122,.08)!important;border-color:rgba(54,194,122,.35);}
+.pf27 .pf-p2-actrow.chosen{border-color:var(--pf27-accent-line);}
+.pf27 .pf-p2-actrow .lab{color:var(--pf27-tx)!important;}
+.pf27 .pf-p2-actrow .lab i{color:var(--pf27-call)!important;}
+.pf27 .pf-p2-actrow .tr{background:var(--pf27-s3)!important;}
+.pf27 .pf-p2-actrow .frq{color:var(--pf27-tx)!important;}
+.pf27 .pf-p2-optimal{color:var(--pf27-tx-2)!important;}
+.pf27 .pf-p2-optimal b{color:var(--pf27-call)!important;}
+.pf27 .pf-p2-verdict{background:var(--pf27-s2)!important;}
+.pf27 .pf-p2-verdict.ok{border-color:rgba(54,194,122,.5)!important;}
+.pf27 .pf-p2-verdict.ko{border-color:rgba(226,87,76,.5)!important;}
+.pf27 .pf-p2-ranges{background:transparent!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-2)!important;}
+.pf27 .pf-p2-ranges:hover{border-color:var(--pf27-accent-line)!important;color:var(--pf27-accent)!important;background:var(--pf27-accent-soft)!important;}
+.pf27 .pf27-mx-wrap{display:flex;flex-direction:column;gap:5px;}
+.pf27 .pf27-mx-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;color:var(--pf27-tx-2);}
+.pf27 .pf27-mx-src{font-size:10px;font-weight:500;color:var(--pf27-warn);}
+.pf27 .pf27-mx{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;background:var(--pf27-bg);border:1px solid var(--pf27-line);border-radius:4px;overflow:hidden;}
+.pf27 .pf27-mx-cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-family:var(--pf27-mono);font-size:7.5px;line-height:1;color:rgba(255,255,255,.86);overflow:hidden;white-space:nowrap;letter-spacing:-.04em;}
+.pf27 .pf27-mx-cell.hero{outline:2px solid var(--pf27-accent);outline-offset:-2px;color:#fff;font-weight:700;}
+.pf27 .pf27-mx-legend{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:10px;color:var(--pf27-tx-3);}
+.pf27 .pf27-mx-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:-6px;}
+
 /* Verdict + grille EV (rendu solution visible) */
 .pf27 .evcell{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
 .pf27 .evcell.ev-ok{border-color:rgba(54,194,122,.55)!important;}
@@ -284,3 +312,42 @@
 .pf27 .trainer-sidebar{background:var(--pf27-s1)!important;border-color:var(--pf27-line)!important;box-shadow:none!important;}
 .pf27 .ntab{box-shadow:none!important;}
 .pf27 .ntab.on{color:var(--pf27-accent)!important;border-color:var(--pf27-accent-line)!important;background:var(--pf27-accent-soft)!important;}
+
+/* ── Barre de session (phase 2) ──────────────────────────────────────────
+   Mêmes hauteurs que l'ancienne barre (bouton Coach 6px/16px, 11px) : la
+   barre ne doit pas changer de hauteur, sinon les tables bougent. */
+.pf27 .pf27-pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;
+  font-size:10px;font-weight:600;border:1px solid var(--pf27-line-2);background:var(--pf27-s2);color:var(--pf27-tx-2);
+}
+.pf27 .pf27-pill.gto{color:var(--pf27-accent);border-color:var(--pf27-accent-line);background:var(--pf27-accent-soft);}
+.pf27 .pf27-pill.exploit{color:var(--pf27-warn);border-color:rgba(232,176,74,.45);background:rgba(232,176,74,.1);}
+.pf27 .sol-toggle-btn.sol-visible{color:var(--pf27-call)!important;border-color:rgba(54,194,122,.45)!important;}
+.pf27 .pf27-prog{display:inline-flex;align-items:center;gap:8px;}
+.pf27 .pf27-prog-n{font-family:var(--pf27-mono);font-size:10px;color:var(--pf27-tx-2);}
+.pf27 .pf27-prog-track{display:block;width:120px;height:4px;border-radius:2px;background:var(--pf27-s3);overflow:hidden;}
+.pf27 .pf27-prog-track i{display:block;height:100%;background:var(--pf27-accent);}
+.pf27 .pf27-coach{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:118px;padding:6px 16px;border-radius:20px;
+  font-size:11px;font-weight:600;cursor:pointer;
+  border:1px solid var(--pf27-accent-line)!important;background:var(--pf27-accent-soft)!important;color:var(--pf27-accent)!important;
+}
+.pf27 .pf27-coach:hover{background:rgba(52,216,255,.2)!important;}
+.pf27 .pf27-stop{
+  padding:4px 14px;border-radius:20px;font-size:10px;font-weight:600;cursor:pointer;
+  border:1px solid var(--pf27-line-2);background:transparent;color:var(--pf27-tx-2);
+}
+.pf27 .pf27-stop:hover{border-color:var(--pf27-bet);color:var(--pf27-bet);}
+.pf27 .pf-p2-next{background:var(--pf27-accent)!important;border-color:var(--pf27-accent)!important;color:#03151C!important;box-shadow:none!important;}
+.pf27 .pf-p2-next:disabled{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-3)!important;}
+/* Pied épinglé opaque : rien ne doit transparaître dessous. */
+.pf27 .pf-p2-footer{background:var(--pf27-s1)!important;border-top-color:var(--pf27-line)!important;}
+.pf27 .pf-p2-tl{border-top-color:var(--pf27-line)!important;}
+.pf27 .pf-p2-tl-track i{background:var(--pf27-accent)!important;}
+.pf27 .pf-p2-footer{box-shadow:0 14px 0 var(--pf27-s1);}
+/* Le panneau ne défile plus d'un bloc : seule sa zone haute défile, le pied
+   (INFORMATIONS + Timeline) est un frère fixe. Plus de contenu peint SOUS le
+   pied, donc plus de recouvrement réel à mesurer. */
+.pf27 .pf-p2{overflow:hidden!important;}
+.pf27 .pf27-p2-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:12px;}
+.pf27 .pf-p2-footer{position:relative!important;margin-top:0!important;box-shadow:none!important;}

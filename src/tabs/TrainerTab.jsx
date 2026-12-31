@@ -1615,6 +1615,38 @@ function buildRangeFreqs(pos,action,stackBB=100){
   return result;
 }
 
+/* ── Trainer 2027 — mini-matrice 13×13 du panneau Stratégie ──
+   Même source que RangeGrid (buildRangeFreqs), donc même chart HEURISTIQUE :
+   le libellé le dit, la matrice ne se présente jamais comme une sortie de
+   solveur. La case de la main du Hero est cerclée. Les clés suivent buildRange :
+   case (i,j) = RANKS_GRID[i]+RANKS_GRID[j] + (i<j ? "s" : "o"), paire si i===j. */
+function heroHandCell(hand){
+  if(!Array.isArray(hand)||hand.length<2)return null;
+  const a=RANKS_GRID.indexOf(hand[0]?.r),b=RANKS_GRID.indexOf(hand[1]?.r);
+  if(a<0||b<0)return null;
+  const hi=Math.min(a,b),lo=Math.max(a,b);
+  if(hi===lo)return{i:hi,j:hi};
+  return hand[0]?.s===hand[1]?.s?{i:hi,j:lo}:{i:lo,j:hi};
+}
+function StrategyMatrix({pos,action,stackBB,hand}){
+  const data=buildRangeFreqs(pos,action,stackBB);
+  const hc=heroHandCell(hand);
+  const cells=[];
+  for(let i=0;i<13;i++)for(let j=0;j<13;j++){
+    const k=i===j?RANKS_GRID[i]+RANKS_GRID[i]:RANKS_GRID[i]+RANKS_GRID[j]+(i<j?"s":"o");
+    const f=data[k]?.freq||{r:0,c:0,f:100};
+    const lbl=i===j?k:(i<j?RANKS_GRID[i]+RANKS_GRID[j]+"s":RANKS_GRID[j]+RANKS_GRID[i]+"o");
+    const isHero=hc&&hc.i===i&&hc.j===j;
+    cells.push(
+      <span key={k} className={`pf27-mx-cell${isHero?" hero":""}`} title={`${lbl} — raise ${f.r}% · call ${f.c}% · fold ${f.f}%`}
+        style={{background:`linear-gradient(to right,var(--pf27-raise) 0 ${f.r}%,var(--pf27-call) ${f.r}% ${f.r+f.c}%,var(--pf27-fold-cell) ${f.r+f.c}% 100%)`}}>
+        {lbl}
+      </span>
+    );
+  }
+  return <div className="pf27-mx" role="img" aria-label={`Range indicative ${pos}`}>{cells}</div>;
+}
+
 /* Couleurs par action — GTO Wizard style */
 
 export function RangeGrid({pos,action,stackBB,label,spot,showToggle=false,numTables=1,onOpenSolver,modal=false}){
@@ -7093,9 +7125,9 @@ export function SingleTable({spot,unit,numTables,hasPrimaryNext=false,showSol,tr
           const cur=s===spot.street;
           return <span key={s} style={{
             padding:"1px 7px",borderRadius:20,fontSize:8,fontFamily:T.stats,fontWeight:700,letterSpacing:".05em",
-            background:cur?"rgba(255,194,71,.14)":done?"rgba(16,216,122,.08)":"rgba(255,255,255,.03)",
-            color:cur?T.gold:done?T.green:T.text4,
-            border:`1px solid ${cur?"rgba(255,194,71,.3)":done?"rgba(16,216,122,.15)":"transparent"}`
+            background:cur?"var(--pf27-accent-soft)":"transparent",
+            color:cur?"var(--pf27-accent)":done?"var(--pf27-tx-2)":"var(--pf27-tx-3)",
+            border:`1px solid ${cur?"var(--pf27-accent-line)":"transparent"}`
           }}>{s}</span>;
         })}
         <span style={{width:1,height:10,background:"#152D6E",margin:"0 2px"}}/>
@@ -9179,45 +9211,22 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
     const isGto=trainerMode==="gto";
     // Barre GTO : freq + EV par action
     const actRows=acts.map((a,i)=>({a,i,freq:Math.round(Number(s.freq?.[a.id]||0)),ev:Number(s.ev?.[a.id]||0),best:i===s.ok,chosen:ans&&i===ans.ua}));
-    const barCol=(a)=>{const t=trainerActionType(a);return t==="FOLD"?"#E5485D":t==="ALLIN"?"#FF4D6D":t==="CALL"?"#20CFFF":t==="CHECK"||t==="CHECK_BACK"?"#25D487":"#FFB800";};
+    /* Code couleur 2027 : le même que les boutons d'action de la table. */
+    const barCol=(a)=>{const t=trainerActionType(a);return t==="FOLD"?"var(--pf27-fold)":t==="ALLIN"?"var(--pf27-allin)":t==="CALL"||t==="CHECK"||t==="CHECK_BACK"||t==="LIMP"?"var(--pf27-call)":t==="RAISE"||/BET(75|100)|^[345]BET/.test(t)?"var(--pf27-raise)":"var(--pf27-bet)";};
+    const streetNow=inFh?fhCur.street:(live&&live.street?live.street:(s.street||"Preflop"));
+    const isPreflopNow=/^pre/i.test(String(streetNow));
+    /* La matrice décrit le NŒUD (ouvrir, défendre, répondre au 3-bet), pas
+       l'action conseillée : « Range SB · Fold » ne voulait rien dire. */
+    const facingKind=s.ctx?.facing?.kind||null;
+    const matrixNode=s.cat==="Vs 3-bet"||s.cat==="Vs 4-bet"||facingKind==="3bet"||facingKind==="4bet"?{action:"facing3bet",label:"face au 3-bet"}
+      :s.cat==="Vs Open"||facingKind?{action:"defend",label:"défense"}
+      :{action:"open",label:"ouverture"};
     const isLastBatch=idx+ntables>=Math.min(smode===999?queue.length:smode,queue.length);
-    return(
-      <div className="pf-p2">
-        {/* Bandeau chips : contexte */}
-        <div className="pf-p2-chips">
-          <span className="pf-p2-chip"><b>↑</b>{s.hpos}</span>
-          <span className="pf-p2-chip">{roundBb(stackN)}bb</span>
-          <span className="pf-p2-chip">SPR {spr}</span>
-          <span className="pf-p2-chip" style={{color:isGto?"#34D8FF":"#FF8A3D",borderColor:isGto?"#1a4a66":"#5a3a1a"}}>{isGto?"GTO":"Exploit"}</span>
-          <span className="pf-p2-chip" style={{marginLeft:"auto",color:diffCol,borderColor:"transparent",background:"transparent",fontWeight:700}}>● {diffLbl}</span>
-        </div>
-
-        {/* VILLAIN IA */}
-        {vp&&(
-          <section className="pf-p2-sec">
-            <div className="pf-p2-h">VILLAIN IA</div>
-            <div className="pf-p2-vil">
-              <div className="pf-p2-vil-ava" style={{borderColor:vp.col+"88",boxShadow:`0 0 16px ${vp.col}44`,background:`${vp.col}18`}}>{vp.ico||"🤖"}</div>
-              <div style={{minWidth:0,flex:1}}>
-                <div className="pf-p2-vil-name" style={{color:vp.col}}>{s.vtype}</div>
-                <div className="pf-p2-vil-sub">{s.vpos} · {vp.desc}</div>
-              </div>
-            </div>
-            <div className="pf-p2-bars">
-              {[["VPIP",vp.vpip,"#34D8FF",100],["PFR",vp.pfr,"#00E889",100],["AGG",vp.agg,"#FF8A3D",5]].map(([l,v,c,max])=>(
-                <div key={l} className="pf-p2-bar">
-                  <span className="k">{l}</span>
-                  <div className="tr"><i style={{width:`${Math.min(100,v/max*100)}%`,background:c}}/></div>
-                  <span className="v" style={{color:c}}>{l==="AGG"?v:v+"%"}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* SOLUTION / ANALYSE */}
+    /* Section Stratégie : verdict, provenance, barre de fréquences empilée,
+       lignes d'action, puis la range indicative (préflop seulement). */
+    const renderStrategySection=()=>(
         <section className="pf-p2-sec">
-          <div className="pf-p2-h">{inFh?`ANALYSE — ${fhCur.street.toUpperCase()}`:(isGto?"ANALYSE GTO":"ANALYSE")}</div>
+          <div className="pf-p2-h">{inFh?`ANALYSE — ${fhCur.street.toUpperCase()}`:(isGto?"STRATÉGIE GTO":"STRATÉGIE")}</div>
           {inFh?(
             /* §P0-C : en Full Hand, l'analyse préflop n'a plus de sens — chaque
                décision est évaluée sous la table (badge + bilan par street). */
@@ -9284,6 +9293,12 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
                   </div>
                 );
               })()}
+              {/* Barre empilée : la stratégie entière en un coup d'œil. */}
+              <div className="pf27-freqstack" role="img" aria-label={actRows.map(r=>`${r.a.l} ${r.freq}%`).join(", ")}>
+                {actRows.filter(r=>r.freq>0).map(r=>(
+                  <i key={r.i} className={r.chosen?"chosen":undefined} style={{flex:r.freq,background:barCol(r.a)}} title={`${r.a.l} ${r.freq}%`}/>
+                ))}
+              </div>
               <div className="pf-p2-actlist">
                 {actRows.map(r=>(
                   <div key={r.i} className={`pf-p2-actrow${r.best?" best":""}${r.chosen?" chosen":""}`}>
@@ -9294,17 +9309,65 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
                   </div>
                 ))}
               </div>
-              {best&&<div className="pf-p2-optimal">EV optimale <b>+{fmtNum(bestEv,2)}bb</b></div>}
+              {best&&<div className="pf-p2-optimal">EV optimale <b>{bestEv>=0?"+":""}{fmtNum(bestEv,2)}bb</b></div>}
               {/* §18 — même remarque « Style Hero » que le panneau 1T. */}
               {(()=>{const n=heroStyleCoachNote(f.heroStyle||"GTO",s);if(!n)return null;return(
                 <div style={{marginTop:6,padding:"6px 9px",borderRadius:7,background:`${n.col}12`,border:`1px solid ${n.col}3a`,fontFamily:"'Inter',sans-serif",fontSize:9.5,color:n.col,lineHeight:1.6}}>
                   🎭 <b>Style {f.heroStyle||"GTO"}</b> — {n.text}
                 </div>
               );})()}
+              {isPreflopNow&&(
+                <div className="pf27-mx-wrap">
+                  <div className="pf27-mx-head">
+                    <span>Range {s.hpos} · {matrixNode.label}</span>
+                    <span className="pf27-mx-src" title="Chart heuristique de référence, pas une sortie de solveur.">≈ indicative</span>
+                  </div>
+                  <StrategyMatrix pos={s.hpos} action={matrixNode.action} stackBB={stackN} hand={s.hand}/>
+                  <div className="pf27-mx-legend"><i style={{background:"var(--pf27-raise)"}}/>Raise<i style={{background:"var(--pf27-call)"}}/>Call<i style={{background:"var(--pf27-fold-cell)"}}/>Fold</div>
+                </div>
+              )}
               <button className="pf-p2-ranges" onClick={()=>setMtRangePopup({heroPos:s.hpos,vilPos:s.vpos,heroAction:best?.id?.toLowerCase()||"open",stackBB:stackN})}>🃏 Voir les ranges GTO</button>
             </>
           )}
         </section>
+    );
+    return(
+      <div className="pf-p2">
+        <div className="pf27-p2-scroll">
+        {/* Bandeau chips : contexte */}
+        <div className="pf-p2-chips">
+          <span className="pf-p2-chip"><b>↑</b>{s.hpos}</span>
+          <span className="pf-p2-chip">{roundBb(stackN)}bb</span>
+          <span className="pf-p2-chip">SPR {spr}</span>
+          <span className="pf-p2-chip" style={{color:isGto?"#34D8FF":"#FF8A3D",borderColor:isGto?"#1a4a66":"#5a3a1a"}}>{isGto?"GTO":"Exploit"}</span>
+          <span className="pf-p2-chip" style={{marginLeft:"auto",color:diffCol,borderColor:"transparent",background:"transparent",fontWeight:700}}>● {diffLbl}</span>
+        </div>
+
+        {/* STRATÉGIE — en tête de panneau (2027) : c'est ce qu'on vient lire. */}
+        {renderStrategySection()}
+
+        {/* VILLAIN IA */}
+        {vp&&(
+          <section className="pf-p2-sec">
+            <div className="pf-p2-h">VILLAIN IA</div>
+            <div className="pf-p2-vil">
+              <div className="pf-p2-vil-ava" style={{borderColor:vp.col+"88",boxShadow:`0 0 16px ${vp.col}44`,background:`${vp.col}18`}}>{vp.ico||"🤖"}</div>
+              <div style={{minWidth:0,flex:1}}>
+                <div className="pf-p2-vil-name" style={{color:vp.col}}>{s.vtype}</div>
+                <div className="pf-p2-vil-sub">{s.vpos} · {vp.desc}</div>
+              </div>
+            </div>
+            <div className="pf-p2-bars">
+              {[["VPIP",vp.vpip,"#34D8FF",100],["PFR",vp.pfr,"#00E889",100],["AGG",vp.agg,"#FF8A3D",5]].map(([l,v,c,max])=>(
+                <div key={l} className="pf-p2-bar">
+                  <span className="k">{l}</span>
+                  <div className="tr"><i style={{width:`${Math.min(100,v/max*100)}%`,background:c}}/></div>
+                  <span className="v" style={{color:c}}>{l==="AGG"?v:v+"%"}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* HISTORIQUE */}
         <section className="pf-p2-sec">
@@ -9321,6 +9384,7 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
           </div>
         </section>
 
+        </div>{/* fin de la zone défilante (2027) : seules les sections du haut défilent */}
         {/* ── PIED DE PANNEAU ÉPINGLÉ (C14) ────────────────────────────────
             La TIMELINE portait à elle seule `margin-top:auto; position:sticky;
             bottom:0`. À 1366×768, quand le panneau déborde, elle restait
@@ -9917,14 +9981,8 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
               <span aria-hidden="true">⚙</span> Session
             </button>
             {/* Mode badge */}
-            <div style={{
-              display:"flex",alignItems:"center",gap:5,padding:"3px 10px",borderRadius:20,
-              background:trainerMode==="gto"?"rgba(52,216,255,.1)":"rgba(255,138,61,.1)",
-              border:`1px solid ${trainerMode==="gto"?"rgba(52,216,255,.3)":"rgba(255,138,61,.3)"}`,
-              fontFamily:"'Space Grotesk',sans-serif",fontSize:9,fontWeight:700,
-              color:trainerMode==="gto"?"#34D8FF":"#FF8A3D",
-            }}>
-              {trainerMode==="gto"?"🎯 Mode GTO":"🦈 Mode Exploit"}
+            <div className={`pf27-pill ${trainerMode==="gto"?"gto":"exploit"}`}>
+              {trainerMode==="gto"?"Mode GTO":"Mode Exploit"}
               {trainerMode==="exploit"&&<span style={{fontFamily:"'Inter',sans-serif",fontSize:8,opacity:.8}}>· {PLATFORM_PROFILES[platform]?.flag} {PLATFORM_PROFILES[platform]?.name}</span>}
             </div>
             {/* Solution toggle — MANDATORY */}
@@ -9949,25 +10007,17 @@ export default function TrainerTab({unit,onGoSolver:onGoSolverProp,chipTheme="ne
                 )}
               </div>
             )}
-            {/* Progression */}
-            <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:9.5,color:T.text4}}>
-              {idx+1}/{smode===999?"∞":smode}
+            {/* Progression — compteur + piste (2027) */}
+            <div className="pf27-prog" title="Progression de la session">
+              <span className="pf27-prog-n">{idx+1}/{smode===999?"∞":smode}</span>
+              {smode!==999&&<span className="pf27-prog-track"><i style={{width:`${Math.min(100,(idx/Math.max(1,smode))*100)}%`}}/></span>}
             </div>
             {/* Coach AI — dans la barre, à gauche d'Arrêter (maquette v2, tous modes) */}
             {onGoCoach&&(
-              <button onClick={onGoCoach} className="pf-mt-coach-btn" style={{
-                marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:6,padding:"6px 16px",borderRadius:20,fontSize:11,
-                fontFamily:"'Space Grotesk',sans-serif",fontWeight:700,cursor:"pointer",minWidth:118,justifyContent:"center",
-                border:"1px solid rgba(120,90,255,.5)",background:"linear-gradient(135deg,#1F8BFF,#7c3cff)",color:"#fff",
-                boxShadow:"0 2px 12px rgba(80,120,255,.35)",transition:"all .2s",
-              }}>🧠 Coach AI</button>
+              <button onClick={onGoCoach} className="pf-mt-coach-btn pf27-coach" style={{marginLeft:"auto"}}>Coach AI</button>
             )}
             {/* Bouton Arrêter */}
-            <button onClick={stopSession} style={{
-              marginLeft:onGoCoach?0:"auto",padding:"4px 14px",borderRadius:20,fontSize:10,fontFamily:"'Inter',sans-serif",fontWeight:700,cursor:"pointer",
-              border:"1px solid rgba(255,69,96,.45)",background:"rgba(255,69,96,.1)",
-              color:T.red,transition:"all .2s",
-            }}>⏹ Arrêter</button>
+            <button onClick={stopSession} className="pf27-stop" style={{marginLeft:onGoCoach?0:"auto"}}>Arrêter</button>
           </div>
         )}
         {!started&&!done&&(
