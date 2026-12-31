@@ -72,7 +72,7 @@ const PROBE = () => {
   const droite = q('.mt-right-panel, .trainer-right, .t1-right, [class*="right-panel"]');
   const slots = [...document.querySelectorAll('.mt-slot')].filter(vu);
   const zones = [...document.querySelectorAll('.training-table-zone, .t1-table-area')].filter(vu);
-  const felts = [...document.querySelectorAll('.felt-oval')].filter(vu);
+  const felts = [...document.querySelectorAll('.tb-felt')].filter(vu);
   const grid = q('.grid1, .grid2, .grid3, .grid4');
 
   /* Le workspace n'a pas de classe propre : c'est le parent commun des tuiles.
@@ -95,7 +95,7 @@ const PROBE = () => {
   const tuiles = slots.map((s, i) => {
     const b = R(s);
     const z = s.querySelector('.training-table-zone, .t1-table-area');
-    const f = s.querySelector('.felt-oval');
+    const f = s.querySelector('.tb-felt');
     return {
       i, box: b,
       zone: vu(z) ? R(z) : null,
@@ -168,7 +168,7 @@ try {
     await click(STRUCT); await sleep(250);
     await click('Lancer la session', false);
     for (let i = 0; i < 60; i++) {
-      if (await page.evaluate(() => document.querySelectorAll('.felt-oval').length > 0)) break;
+      if (await page.evaluate(() => document.querySelectorAll('.tb-felt').length > 0)) break;
       await sleep(400);
     }
     await sleep(1400);

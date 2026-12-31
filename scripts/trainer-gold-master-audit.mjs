@@ -118,9 +118,9 @@ const PROBE = () => {
 
   const tables = conteneurs.map((tuile, i) => {
     const zone = tuile.querySelector('.training-table-zone, .t1-table-area') || tuile;
-    const felt = zone.querySelector('.felt-oval');
-    const board = [...zone.querySelectorAll('.pf-board-zone .card, .mt-board-zone .card')].filter(vu);
-    const potEl = zone.querySelector('.pf-pot-readout');
+    const felt = zone.querySelector('.tb-felt');
+    const board = [...zone.querySelectorAll('.tb-board .tb-card')].filter(vu);
+    const potEl = zone.querySelector('.tb-pot');
     const potTxt = potEl && vu(potEl) ? (potEl.textContent || '').replace(/\s+/g, ' ').trim() : null;
     const street = (() => {
       const cur = zone.closest('.mt-slot, .t1-left, body').querySelector('.pf-tw-head span[style*="255, 194, 71"], .pf-tw-head .cur');
@@ -132,40 +132,40 @@ const PROBE = () => {
     })();
 
     /* ── SIÈGES : couché ? cartes ? empilement ? ────────────────────────── */
-    const sieges = [...zone.querySelectorAll('.pf-player-seat')].map(s => {
+    const sieges = [...zone.querySelectorAll('.tb-seat')].map(s => {
       const pos = s.getAttribute('data-seat');
-      const av = s.querySelector('.pf-avatar-premium');
-      const wrap = [...s.querySelectorAll('.pf-hole-cards')].filter(vu)[0] || null;
-      const cartes = [...s.querySelectorAll('.card')].filter(vu);
-      const foldBadge = [...s.querySelectorAll('.pf-fold-chip,.pf-seat-fold-badge')].filter(vu)[0] || null;
+      const av = s.querySelector('.tb-avatar');
+      const wrap = [...s.querySelectorAll('.tb-seat:not(.folded) .tb-cards, .tb-hero-cards')].filter(vu)[0] || null;
+      const cartes = [...s.querySelectorAll('.tb-card')].filter(vu);
+      const foldBadge = [...s.querySelectorAll('.tb-fold')].filter(vu)[0] || null;
       const couche = !!foldBadge || /fold/i.test((s.className || '') + '');
       let sousAvatar = 0;
       if (wrap && av && vu(av)) {
         const s1 = inter(R(wrap), R(av));
         if (s1 > 16 && dessus(wrap, av, s) === false) sousAvatar = Math.round(s1);
       }
-      const estHero = !!s.querySelector(".pf-seat-hero-chip");
+      const estHero = !!s.querySelector(".tb-hero-cards");
       return {
         pos, couche, estHero,
         aDesCartes: !!wrap,
         nbCartes: cartes.length,
-        faceVisible: cartes.filter(c => !c.classList.contains('card-back')).length,
+        faceVisible: cartes.filter(c => !c.classList.contains('tb-back')).length,
         sousAvatarPx2: sousAvatar,
         cartesRognees: wrap ? clip(wrap) : 0,
       };
     });
 
     /* ── MARQUEURS : mises, blindes, dealer ────────────────────────────── */
-    const mises = [...zone.querySelectorAll('.pf-seat-action-zone')].filter(vu).map(e => ({
+    const mises = [...zone.querySelectorAll('.tb-bet[data-bb]:not(.tb-blind)')].filter(vu).map(e => ({
       pos: e.getAttribute('data-seat'),
       rogne: clip(e),
       txt: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 22),
     }));
-    const blindes = [...zone.querySelectorAll('.pf-blind-anchor')].filter(vu).map(e => ({
+    const blindes = [...zone.querySelectorAll('.tb-bet.tb-blind')].filter(vu).map(e => ({
       pos: e.getAttribute('data-seat'), rogne: clip(e),
       txt: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 14),
     }));
-    const dealerEl = zone.querySelector('.dealer-btn');
+    const dealerEl = zone.querySelector('.tb-dealer');
     const dealer = dealerEl && vu(dealerEl) ? { rogne: clip(dealerEl), dansFeutre: felt ? inter(R(dealerEl), R(felt)) > 0 : null } : null;
 
     /* ── ÉTAT VISUEL DE LA TUILE (§10/§11) ────────────────────────────── */
@@ -261,7 +261,7 @@ try {
     }
     await click('Lancer la session', false);
     for (let i = 0; i < 60; i++) {
-      if (await page.evaluate(() => document.querySelectorAll('.felt-oval').length > 0)) break;
+      if (await page.evaluate(() => document.querySelectorAll('.tb-felt').length > 0)) break;
       await sleep(400);
     }
     await sleep(1300);

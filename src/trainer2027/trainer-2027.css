@@ -6,11 +6,9 @@
    d'actions stable : fold acier, check/call vert, bet/raise rouge par
    intensité, all-in grenat.
 
-   RÈGLE DE CETTE COUCHE : elle ne touche QUE la peinture (couleurs, fonds,
-   bordures de même épaisseur, ombres, typographie de couleur). Aucune
-   taille, marge, position ni épaisseur de bordure n'est modifiée : la
-   géométrie de table (sièges, ancres de mise, couloir pot/board) reste
-   celle que prouvent les audits.
+   DEUX RÈGLES : la table (.tb-*) reçoit ses positions et tailles de
+   tableLayout.js, jamais d'ici ; pour le reste du Trainer, cette couche ne
+   touche que la peinture.
 
    Portée : tout est préfixé .pf27 (racine du Trainer) et injecté APRÈS les
    feuilles de l'application, d'où les !important face aux règles héritées
@@ -80,90 +78,108 @@
 .pf27 .mtr-kbd-hints{color:var(--pf27-tx-3)!important;}
 .pf27 .mtr-kbd-hints kbd,.pf27 .mtr-kbd-hints .k{background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;color:var(--pf27-tx-2)!important;box-shadow:none!important;}
 
-/* ── Feutre ──────────────────────────────────────────────────────────── */
-.pf27 .felt-oval,
-.pf27 .t1-left .felt-oval{
-  background:radial-gradient(ellipse at 50% 42%,var(--pf27-felt-1) 0%,var(--pf27-felt-2) 58%,var(--pf27-felt-3) 100%)!important;
-  border:1px solid #2B4447!important;
-  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-line-2),0 18px 42px rgba(0,0,0,.5)!important;
-  filter:none!important;
+/* ══ LA TABLE (TrainerTable.jsx) ══════════════════════════════════════
+   Toutes les positions et tailles viennent de tableLayout.js, en px, posées en
+   style inline. Ici : la peinture, et rien qui change une boîte. */
+.pf27 .t1-zone-fit.t1-zone-fit.t1-zone-fit,.pf27 .mt-zone-fit.mt-zone-fit.mt-zone-fit{padding:7px 7px 5px!important;margin:0!important;box-sizing:border-box;}
+.pf27 .tb-zone.tb-zone.tb-zone.tb-zone{
+  position:relative;width:100%!important;height:100%!important;flex:1 1 auto!important;
+  margin:0!important;padding:0!important;overflow:hidden!important;zoom:1!important;
+  display:flex;align-items:center;justify-content:center;
 }
-/* Tour du Hero : un liseré cyan, et rien d'autre. */
-.pf27 .felt-oval.pf27-turn,
-.pf27 .t1-left .felt-oval.pf27-turn{
-  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-accent-line),0 18px 42px rgba(0,0,0,.5)!important;
+.pf27 .tb-root{position:absolute;left:0;top:0;transform-origin:0 0;font-family:var(--pf27-mono);line-height:1;}
+.pf27 .tb-root>*,.pf27 .tb-seat>*{position:absolute;box-sizing:border-box;}
+.pf27 .tb-seat{position:static!important;}
+
+.pf27 .tb-felt{
+  background:radial-gradient(ellipse at 50% 45%,#1C3B40 0%,#152C31 55%,#0F2126 100%);
+  border:2px solid #35504F;
+  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-line-2),0 14px 30px rgba(0,0,0,.45);
+  transition:box-shadow .2s;
 }
-/* Erreur : le même liseré, en rouge. */
-.pf27 .felt-oval.pf27-err,
-.pf27 .t1-left .felt-oval.pf27-err{
-  box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-bet),0 18px 42px rgba(0,0,0,.5)!important;
+.pf27 .tb-felt.pf27-turn{box-shadow:0 0 0 5px #0D1118,0 0 0 6px var(--pf27-accent-line),0 14px 30px rgba(0,0,0,.45);}
+.pf27 .tb-felt.pf27-err{box-shadow:0 0 0 5px #0D1118,0 0 0 7px var(--pf27-bet),0 14px 30px rgba(0,0,0,.45);}
+.pf27 .tb-line{position:absolute;inset:5%;border:1px solid rgba(255,255,255,.055);border-radius:inherit;}
+
+/* Pot et board */
+.pf27 .tb-pot{display:flex;align-items:center;justify-content:center;color:var(--pf27-tx);z-index:2;white-space:nowrap;}
+.pf27 .tb-pot>span{display:inline-flex;align-items:baseline;gap:.4em;padding:.22em .8em;border-radius:99px;background:rgba(6,10,15,.62);}
+.pf27 .tb-pot small{font-size:.56em;letter-spacing:.1em;color:var(--pf27-tx-2);font-weight:600;}
+.pf27 .tb-pot b{font-weight:800;font-size:1em!important;}
+.pf27 .tb-pot.pop b{animation:tbPop .32s ease-out;}
+.pf27 .tb-board{display:flex;z-index:2;}
+.pf27 .tb-vide{border-radius:7%/5%;border:1px dashed rgba(255,255,255,.1);box-sizing:border-box;flex:none;}
+
+/* Cartes : couleur pleine de l'enseigne, valeur énorme, lisible en 4T. */
+.pf27 .tb-card{
+  position:relative;flex:none;box-sizing:border-box;overflow:hidden;border-radius:calc(var(--cw)*.11);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--suit) 66%,#0B111B),color-mix(in srgb,var(--suit) 44%,#0B111B));
+  border:1px solid color-mix(in srgb,var(--suit) 75%,#fff);
+  box-shadow:0 2px 6px rgba(0,0,0,.45);color:#fff;animation:tbDeal .2s ease-out both;
 }
-.pf27 .felt-oval::before{
-  background:radial-gradient(ellipse at 50% 20%,rgba(255,255,255,.05),transparent 46%)!important;
-  mix-blend-mode:normal!important;opacity:1!important;
-}
-.pf27 .felt-oval::after{border-color:rgba(255,255,255,.045)!important;box-shadow:none!important;}
-/* Rails intérieurs (div sans classe posés par feltRailStyle). */
-.pf27 .felt-oval>div:not([class]){
-  border-color:rgba(255,255,255,.05)!important;
-  background:none!important;
-  box-shadow:none!important;
+.pf27 .tb-card b{position:absolute;left:9%;top:5%;font:800 calc(var(--cw)*.62)/1 'Space Grotesk',sans-serif;letter-spacing:-.06em;}
+.pf27 .tb-card i{position:absolute;right:9%;bottom:5%;font:400 calc(var(--cw)*.56)/1 'Segoe UI Symbol','Noto Sans Symbols 2',sans-serif;}
+.pf27 .tb-back{
+  background:repeating-linear-gradient(45deg,#1D4B66 0 3px,#173E56 3px 6px);
+  border:1px solid #6FA6C0;box-shadow:inset 0 0 0 calc(var(--cw)*.07) #12303F,0 2px 5px rgba(0,0,0,.4);
 }
 
-/* ── Pot ─────────────────────────────────────────────────────────────── */
-.pf27 .pf-pot-readout{
-  background:rgba(7,11,16,.55)!important;
-  filter:none!important;
+/* Sièges */
+.pf27 .tb-cards{display:flex;align-items:center;justify-content:center;z-index:3;transition:opacity .2s;}
+.pf27 .tb-hero-cards[data-folded]{opacity:.42;filter:saturate(.55) brightness(.8);}
+.pf27 .tb-pod{
+  display:flex;align-items:center;gap:5px;padding-right:6px;z-index:3;overflow:hidden;white-space:nowrap;
+  background:var(--pf27-s2);border:1px solid var(--pf27-line-2);color:var(--pf27-tx);
 }
-.pf27 .pf-pot-label{color:var(--pf27-tx-3)!important;text-shadow:none!important;}
-.pf27 .pf-pot-value{color:var(--pf27-tx)!important;text-shadow:none!important;font-family:var(--pf27-mono)!important;}
+.pf27 .tb-clic{cursor:pointer;}
+.pf27 .tb-clic:hover{border-color:var(--pf27-accent-line);}
+.pf27 .tb-id{display:flex;flex-direction:column;justify-content:center;gap:.14em;min-width:0;flex:1;}
+.pf27 .tb-pos{display:flex;align-items:center;gap:.35em;font:700 1em/1 'Space Grotesk',sans-serif;color:var(--pf27-tx-2);}
+.pf27 .tb-stack{font-weight:700;font-size:1em;}
+.pf27 .tb-dealer{
+  display:inline-flex;align-items:center;justify-content:center;width:1.15em;height:1.15em;border-radius:50%;
+  background:#F2C14E;color:#1B1405;font:800 .82em/1 'Space Grotesk',sans-serif;
+}
+.pf27 .tb-avatar{flex:none;display:block;border-radius:50%;overflow:hidden;position:relative;}
+.pf27 .tb-avatar .pf-avatar-premium{
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important;
+  transform:none!important;box-shadow:none!important;border:0!important;background:var(--pf27-s3)!important;
+}
+.pf27 .tb-verdict{
+  flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:800;color:#08110C;
+  background:var(--v);animation:tbPop .25s ease-out;
+}
+.pf27 .tb-seat.hero .tb-pod{border-color:var(--pf27-accent-line);background:color-mix(in srgb,var(--pf27-accent) 12%,var(--pf27-s2));}
+.pf27 .tb-seat.hero .tb-pos{color:var(--pf27-accent);}
+.pf27 .tb-seat.villain .tb-pos,.pf27 .tb-seat.in-pot .tb-pos{color:var(--pf27-tx);}
+.pf27 .tb-seat.active .tb-pod{border-color:var(--pf27-accent);box-shadow:0 0 0 2px var(--pf27-accent-soft);}
+.pf27 .tb-seat.folded:not(.hero) .tb-pod{background:rgba(16,20,28,.72);border-color:var(--pf27-line);}
+.pf27 .tb-seat.folded:not(.hero) :is(.tb-id,.tb-avatar){opacity:.55;}
+.pf27 .tb-fold{color:var(--pf27-tx-2);opacity:.75;font-family:'Space Grotesk',sans-serif;font-weight:600;}
 
-/* ── Sièges ──────────────────────────────────────────────────────────── */
-.pf27 .pf-seat-nameplate,
-.pf27 .pf-mt-nameplate{
-  background:var(--pf27-s1)!important;
-  border-color:var(--pf27-line-2)!important;
-  box-shadow:0 6px 14px rgba(0,0,0,.45)!important;
+/* Mises : jeton + montant, la couleur dit l'action. */
+.pf27 .tb-bet{
+  --c:var(--pf27-bet);display:flex;align-items:center;justify-content:center;gap:.3em;z-index:4;white-space:nowrap;
+  font-weight:800;color:#fff;border-radius:99px;
+  background:color-mix(in srgb,var(--c) 30%,#0A0F16);border:1px solid color-mix(in srgb,var(--c) 80%,transparent);
+  animation:tbPop .18s ease-out;
 }
-.pf27 .seat-card-pos{color:var(--pf27-tx)!important;text-shadow:none!important;}
-.pf27 .seat-card-stack{color:var(--pf27-tx-2)!important;text-shadow:none!important;font-family:var(--pf27-mono)!important;}
-.pf27 .pf-seat-hero-chip{
-  color:#04161D!important;
-  background:var(--pf27-accent)!important;
-  border-color:var(--pf27-accent)!important;
-  box-shadow:none!important;
-}
-.pf27 .pf-avatar-premium{
-  background:var(--pf27-s2)!important;
-  border-color:var(--pf27-line-2)!important;
-  box-shadow:0 0 0 2px #0B0F15,0 8px 18px rgba(0,0,0,.55)!important;
-}
-.pf27 .pf-avatar-premium::before{opacity:0!important;}
-.pf27 .pf-avatar-premium::after{border-color:rgba(255,255,255,.06)!important;}
-.pf27 .pf-avatar-premium.hero{
-  border-color:var(--pf27-accent)!important;
-  box-shadow:0 0 0 2px #0B0F15,0 0 0 3px var(--pf27-accent-line),0 8px 18px rgba(0,0,0,.55)!important;
-}
-.pf27 .pf-avatar-premium[data-profile]{box-shadow:0 0 0 2px #0B0F15,0 8px 18px rgba(0,0,0,.55)!important;}
-.pf27 .pf-avatar-premium.hero[data-profile]{box-shadow:0 0 0 2px #0B0F15,0 0 0 3px var(--pf27-accent-line),0 8px 18px rgba(0,0,0,.55)!important;}
-.pf27 .pf-card-back{
-  background:#16304A!important;
-  border-color:rgba(255,255,255,.22)!important;
-  box-shadow:0 3px 8px rgba(0,0,0,.5)!important;
-}
-.pf27 .pf-fold-chip{color:var(--pf27-tx-3)!important;background:var(--pf27-s2)!important;border-color:var(--pf27-line-2)!important;box-shadow:none!important;}
-.pf27 .pf-multiway-chip{color:var(--pf27-call)!important;background:rgba(54,194,122,.1)!important;border-color:rgba(54,194,122,.4)!important;box-shadow:none!important;}
-.pf27 .hero-seat-badge{color:var(--pf27-accent)!important;background:var(--pf27-s1)!important;border-color:var(--pf27-accent-line)!important;box-shadow:none!important;}
+.pf27 .tb-call{--c:var(--pf27-call);}
+.pf27 .tb-raise{--c:var(--pf27-raise);}
+.pf27 .tb-allin{--c:#E0356B;}
+.pf27 .tb-blind{--c:#7C8AA3;}
+.pf27 .tb-said{--c:#7C8AA3;background:none;border-style:dashed;color:var(--pf27-tx-2);font-family:'Space Grotesk',sans-serif;font-weight:600;}
+.pf27 .tb-think{background:none;border-color:transparent;gap:4px;}
+.pf27 .tb-think i{width:5px;height:5px;border-radius:50%;background:var(--pf27-tx-2);animation:tbThink 1s infinite;}
+.pf27 .tb-think i:nth-child(2){animation-delay:.15s}.pf27 .tb-think i:nth-child(3){animation-delay:.3s}
+.pf27 .tb-chip{flex:none;border-radius:50%;background:radial-gradient(circle,var(--c1) 0 38%,var(--c2) 40% 50%,transparent 51%),repeating-conic-gradient(var(--c1) 0 30deg,var(--c2) 30deg 60deg);}
+.pf27 .tb-collect{animation-name:tbCollect;animation-timing-function:cubic-bezier(.4,0,.2,1);animation-fill-mode:both;z-index:5;}
 
-/* ── Badges de mise posés sur le feutre ──────────────────────────────── */
-.pf27 .pf-action-chip-badge,
-.pf27 .pf-chip-badge-v2{
-  background:rgba(9,13,19,.88)!important;
-  border-color:var(--pf27-line-2)!important;
-  box-shadow:0 3px 8px rgba(0,0,0,.45)!important;
-  color:var(--pf27-tx)!important;
-}
-.pf27 .pf-action-chip-copy strong{font-family:var(--pf27-mono)!important;color:var(--pf27-tx)!important;text-shadow:none!important;}
+@keyframes tbPop{from{transform:scale(.8);opacity:.2}to{transform:none;opacity:1}}
+@keyframes tbDeal{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+@keyframes tbThink{0%,100%{opacity:.25}40%{opacity:1}}
+@keyframes tbCollect{0%,25%{transform:none;opacity:1}90%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.7);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pf27 .tb-root *{animation-duration:.01ms!important;}}
 
 /* ── Boutons d'action ────────────────────────────────────────────────────
    Un seul langage pour .gto-btn (décision de spot) et .ab (coup complet) :
@@ -351,3 +367,12 @@
 .pf27 .pf-p2{overflow:hidden!important;}
 .pf27 .pf27-p2-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:12px;}
 .pf27 .pf-p2-footer{position:relative!important;margin-top:0!important;box-shadow:none!important;}
+
+/* L'air entre la table et les boutons vient de la zone de table : les 20 px
+   ajoutés dans la région bornée ne faisaient que couper son contenu. */
+.pf27 .grid3.grid3 .mtr-actions,.pf27 .grid4.grid4 .mtr-actions{margin-top:0!important;}
+.pf27 .tb-dealer::before{content:"D";}
+/* Tuile étroite : le libellé porte déjà le montant, la pastille le répétait et
+   coupait le texte du bouton. */
+@media (max-width:1500px){.pf27 .grid3 .gto-btn-sizing,.pf27 .grid4 .gto-btn-sizing{display:none!important;}}
+.pf27 .tb-pot small{font-size:max(8px,.55em)!important;}

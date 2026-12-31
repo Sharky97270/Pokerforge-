@@ -50,7 +50,7 @@ const ETAT = () => {
   const grid = document.querySelector('.grid1,.grid2,.grid3,.grid4');
   const cfg = document.querySelector('.trainer-sidebar');
   const slots = [...document.querySelectorAll('.mt-slot')].filter(s => s.getBoundingClientRect().width > 1);
-  const felts = [...document.querySelectorAll('.felt-oval')].filter(f => f.getBoundingClientRect().width > 1);
+  const felts = [...document.querySelectorAll('.tb-felt')].filter(f => f.getBoundingClientRect().width > 1);
   return {
     grilles: ['grid1', 'grid2', 'grid3', 'grid4'].filter(c => document.querySelector('.' + c) != null),
     workspace: grid ? R(grid) : null,
@@ -97,7 +97,7 @@ try {
     await click(`${m}T`); await sleep(250);
     await click('Lancer la session', false);
     for (let i = 0; i < 60; i++) {
-      if (await page.evaluate(() => document.querySelectorAll('.felt-oval').length > 0)) break;
+      if (await page.evaluate(() => document.querySelectorAll('.tb-felt').length > 0)) break;
       await sleep(400);
     }
     await sleep(1300);

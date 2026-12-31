@@ -255,16 +255,19 @@ section("Câblage des rendus");
      "les cartes VILAINES n'ont pas de prop `folded` : leur règle est inchangée");
 
   const trainer = lire("./src/tabs/TrainerTab.jsx");
-  const appels = trainer.match(/<HeroHoleCards[^>]*/g) || [];
-  eq(appels.length, 2, "le Trainer rend les cartes d'Hero à deux endroits (1T et mosaïque)");
-  ok(appels.every(a => a.includes("folded={seatFolded}")),
-     "les deux passent l'état du siège d'Hero");
+  /* Depuis Trainer 2027, une seule table (TrainerTable) sert 1T et mosaïque. */
+  const table = lire("./src/trainer2027/TrainerTable.jsx");
+  const feuille = lire("./src/trainer2027/trainer-2027.css");
+  eq((trainer.match(/<TrainerTable\b/g) || []).length, 1, "le Trainer rend sa table à un seul endroit, commun à 1T et à la mosaïque");
+  ok(table.includes('data-folded={s.folded ? "1" : undefined}'), "la table marque la main d'Hero couché");
+  ok(table.includes("s.folded && !s.isHero"), "seules les mains VILAINES couchées sont remplacées par « Fold »");
+  ok(/\.tb-hero-cards\[data-folded\][^{]*\{[^}]*opacity/.test(feuille), "et la feuille atténue la main d'Hero couché sans la masquer");
   ok(/const heroFolded=!!\(seatStates\[spot\?\.hpos\]\|\|\{\}\)\.folded/.test(trainer),
      "la vérité vient de l'état de siège du spot…");
   ok(/playingFull&&!!fhStateRef\.current\?\.players\?\.hero\?\.folded/.test(trainer),
      "…complétée par le moteur de coup complet, qui ne passe pas par handLog");
-  ok((trainer.match(/const seatFolded=isH\?heroFolded:!!seatState\.folded;/g) || []).length === 2,
-     "et le siège d'Hero lit cette vérité unique, dans les deux boucles de rendu");
+  ok(/const folded=isH\?heroFolded:/.test(trainer),
+     "et le siège d'Hero lit cette vérité unique");
 
   const replayer = lire("./src/replayer/ReplayTableImmersive.jsx");
   ok(/<HeroHoleCards cards=\{p\.hole\} folded=\{!!p\.folded\}/.test(replayer),

@@ -58,9 +58,9 @@ const PROBE = () => {
   const tuiles = [...document.querySelectorAll('.mt-slot')];
   const tables = tuiles.map((tile, i) => {
     const zone = tile.querySelector('.training-table-zone');
-    const potEl = zone && zone.querySelector('.pf-pot-readout');
-    const hero = zone && [...zone.querySelectorAll('.pf-player-seat')].find(s => s.querySelector('.pf-seat-hero-chip'));
-    const plaque = hero && hero.querySelector('.pf-mt-nameplate');
+    const potEl = zone && zone.querySelector('.tb-pot');
+    const hero = zone && [...zone.querySelectorAll('.tb-seat')].find(s => s.querySelector('.tb-hero-cards'));
+    const plaque = hero && hero.querySelector('.tb-pod');
     // Une table ATTEND une décision si elle porte des boutons d'action actifs.
     const boutons = [...tile.querySelectorAll('button.gto-btn,button[class*="gto-btn-"],button.ab,button[class*="ab-"]')]
       .filter(b => b.getBoundingClientRect().width > 0 && !b.disabled);
@@ -69,7 +69,7 @@ const PROBE = () => {
       focus: tile.classList.contains('mt-slot-focus'),
       pot: potEl && painted(potEl) ? lire(potEl.textContent) : null,
       heroPlaque: plaque ? plaque.textContent.trim().replace(/\s+/g, ' ') : null,
-      board: zone ? zone.querySelectorAll('.mt-board-zone .card').length : 0,
+      board: zone ? zone.querySelectorAll('.tb-board .tb-card').length : 0,
       enAttente: boutons.length > 0,
       nbBoutons: boutons.length,
     };
@@ -92,7 +92,7 @@ try {
   await click(TABLES); await sleep(200);
   await click(STRUCT); await sleep(300);
   await click('Lancer la session', false);
-  for (let i = 0; i < 60; i++) { if (await page.evaluate(() => document.querySelectorAll('.felt-oval').length > 0)) break; await sleep(400); }
+  for (let i = 0; i < 60; i++) { if (await page.evaluate(() => document.querySelectorAll('.tb-felt').length > 0)) break; await sleep(400); }
   await sleep(1400);
 
   /* Provoquer la DESYNCHRONISATION, sinon il n y a rien a mesurer : au
